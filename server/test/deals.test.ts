@@ -149,6 +149,14 @@ describe('deals closing', () => {
     expect(h.state.ready).toEqual([]);
   });
 
+  it('accepts an instant Ready that names the right phase', () => {
+    const h = new Harness();
+    const [a] = [h.enter('A'), h.enter('B'), h.enter('C')];
+    h.say(a, { type: 'startGame' });
+    expect(h.act(a, { type: 'setReady', ready: true, during: { round: 1, phase: 'market' } })).toBeNull();
+    expect(h.state.ready).toEqual([a]);
+  });
+
   it('slows down a flood of actions', () => {
     const { h, ids } = Harness.people();
     const results = Array.from({ length: 30 }, (_, i) => h.act(ids[0]!, { type: 'setReady', ready: i % 2 === 0 }));

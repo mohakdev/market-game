@@ -23,7 +23,7 @@ const READY_PAUSE_MS = 600;
  */
 const READY_PAUSE_DEALS_MS = 5_000;
 
-/** A Ready this soon after a phase began was almost certainly meant for the one before. */
+/** A Ready that does not name its phase, this soon after one began, was almost certainly meant for the one before. */
 const LATE_READY_MS = 300;
 
 export type Cancel = () => void;
@@ -419,7 +419,7 @@ export class GameHost {
       return oops('wrong_phase', 'Everyone is done, so deals are closing. Choose "Not ready yet" to keep dealing.');
     }
     if (
-      action.type === 'setReady' && action.ready &&
+      action.type === 'setReady' && action.ready && !action.during &&
       this.ports.now() - this.phaseStartedAt < LATE_READY_MS * this.options.timeScale
     ) {
       return oops('wrong_phase', 'A new phase has just begun.');
