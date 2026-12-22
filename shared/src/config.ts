@@ -79,7 +79,15 @@ export const LIMITS = {
   maxCoinsPerTerm: 9_999,
   /** Open negotiations between the same two players. */
   openDealsPerPair: 3,
+  /** Offers and counter-offers one player may make in a round. */
+  offersPerRound: 20,
+  /** Times one merchant may add contraband in a round. Stops anyone watching the secret stock by buying and refunding. */
+  contrabandBuysPerRound: 12,
+  /** Game actions per player per second. */
+  actionsPerSecond: 15,
   botTakeoverMs: 20_000,
+  /** How long an absent player keeps their seat in the lobby, for example while sharing the link. */
+  lobbySeatMs: 150_000,
 } as const;
 
 /** WebSocket close codes. The client must not rejoin by itself after any of these. */

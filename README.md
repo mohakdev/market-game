@@ -78,12 +78,17 @@ Behind your own proxy (nginx, Caddy), forward WebSocket upgrades and use HTTPS. 
 ## Rules decided along the way
 
 - Coin balances are private until the end. Fines and honest-crate payouts are public.
-- Contraband is one shared stock. The starting amount is public; you learn it has run out only by trying to buy.
+- Contraband is one shared stock. The starting amount is public; you learn it has run out only by trying to buy. That does tell a merchant something about what others took, so each merchant may add contraband at most 12 times a round.
 - Any item that isn't the declared good is seized if the crate is opened, even a legal one. Declared items still sell.
 - "Half the crates" counts only merchants who packed something.
 - Totals are rounded down once per crate or payment, so prices may show decimals.
+- The declared good follows what you pack until you choose one, so nobody lies by accident.
+- In the lobby, an absent player keeps their seat for two and a half minutes. In a game, a bot stands in after 20 seconds and the seat can be reclaimed at any time.
+- A lobby or finished game closes after 30 minutes without activity.
 - Settlement order: escrow, fines, honest payouts, sales, sales shares, handshakes.
-- If an offerer can no longer pay when their offer is accepted, the other player just sees "unavailable".
+- If an offerer can no longer pay when their offer is accepted, the other player gets the same answer as for a withdrawn offer. Someone watching closely may still guess why.
+- Once everyone is ready in Deals, a 5-second countdown starts. Open offers can be answered, but no new ones made. (Clearing a player's ready mark when they receive an offer would reveal the offer to everyone.)
+- Each player may make 20 offers and counter-offers per round.
 - Tips about a crate that stayed shut are not confirmed until the game ends.
 
 ## Hidden information

@@ -194,7 +194,8 @@ export class NameLabel extends Pill {
   private readonly badge: Icon;
   private readonly cap: Icon;
   private officer = false;
-  private room = Infinity;
+  private named = true;
+  private readonly nameWidth: number;
 
   constructor(assets: SceneAssets, name: string, index: number) {
     super(12);
@@ -204,28 +205,29 @@ export class NameLabel extends Pill {
     this.cap = this.icon(assets, 'mark.officer', 20);
     this.badge = this.icon(assets, `badge.${shape}`, 16, color);
     this.view.visible = true;
+    this.text.text = name;
+    this.nameWidth = this.text.width;
     this.redraw();
   }
 
-  /** `room` is the widest the label may be, in px at scale 1. */
-  set(officer: boolean, room: number) {
-    if (officer === this.officer && Math.abs(room - this.room) < 1) return;
+  /** Without its name, the officer keeps cap and shape, and a merchant shows nothing: the stall has their shape. */
+  set(officer: boolean, named: boolean) {
+    this.view.visible = named || officer;
+    if (officer === this.officer && named === this.named) return;
     this.officer = officer;
-    this.room = room;
+    this.named = named;
     this.redraw();
+  }
+
+  /** Full width in px at scale 1, whether or not the name is showing. */
+  fullWidth(officer: boolean) {
+    return this.nameWidth + 12 + this.badge.size + 3 + (officer ? this.cap.size + 3 : 0);
   }
 
   private redraw() {
-    const icons = this.officer ? [this.cap, this.badge] : [this.badge];
     this.cap.sprite.visible = this.officer;
-    let name = this.name;
-    this.text.text = name;
-    const used = 12 + icons.reduce((sum, i) => sum + i.size + 3, 0);
-    while (name.length > 2 && this.text.width + used > this.room) {
-      name = name.slice(0, -1);
-      this.text.text = `${name.trimEnd()}\u2026`;
-    }
-    this.arrange(icons, this.color);
+    this.text.text = this.named ? this.name : '';
+    this.arrange(this.officer ? [this.cap, this.badge] : [this.badge], this.color);
   }
 }
 

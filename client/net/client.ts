@@ -10,9 +10,8 @@ const EMPTY: ClientState = {
   view: null, phaseEndsAt: null, chat: [], muted: [], notices: [],
 };
 
-const RETRY_MS = [300, 1_000, 2_000, 4_000, 5_000];
-/** Slightly longer than the server keeps an empty room. */
-const GIVE_UP_MS = 200_000;
+const RETRY_MS = [300, 1_000, 2_000, 4_000, 5_000, 10_000];
+const CONNECT_TIMEOUT_MS = 10_000;
 const ACTION_TIMEOUT_MS = 8_000;
 const ROOM_NOT_FOUND = 522;
 const SERVER_SHUTDOWN = 4001;
@@ -52,6 +51,8 @@ export class NetClient implements GameClient {
   #nickname = '';
   /** Goes up whenever the current connection is abandoned, so late events from it are ignored. */
   #era = 0;
+  /** The latest connection attempt. Anything from an earlier one is ignored. */
+  #attempt = 0;
   #nextRequest = 1;
   #waiting = new Map<number, (error: ActionError | null) => void>();
   #nextNotice = 1;
@@ -74,7 +75,12 @@ export class NetClient implements GameClient {
   }
 
   createRoom = (nickname: string) => this.#enter(null, nickname, null);
-  joinRoom = (code: string, nickname: string) => this.#enter(normaliseCode(code), nickname, null);
+  joinRoom = async (rawCode: string, nickname: string) => {
+    const code = normaliseCode(rawCode);
+    // Typing the code of a room you were in gives your seat back, just as opening its link does.
+    const seat = savedSeat(code);
+    await this.#enter(code, nickname, seat && (await claimSeat(seat.seatToken)) ? seat : null);
+  };
 
   /** Takes back a seat saved by this browser. Does nothing if there is none, or another tab is using it. */
   resume = async (rawCode: string): Promise<void> => {
@@ -115,13 +121,27 @@ export class NetClient implements GameClient {
       nickname: this.#nickname,
       ...(this.#seat && { seatToken: this.#seat.seatToken }),
     };
-    const link = await this.#open(code, options, {
-      onMessage: (m) => { if (era === this.#era) this.#receive(m); },
-      onClose: (closeCode, reason) => { if (era === this.#era) this.#closed(closeCode, reason, era); },
+    const attempt = ++this.#attempt;
+    const current = () => era === this.#era && attempt === this.#attempt;
+    const link = await this.#openInTime(code, options, {
+      onMessage: (m) => { if (current()) this.#receive(m); },
+      onClose: (closeCode, reason) => { if (current()) this.#closed(closeCode, reason, era); },
     });
     if (era !== this.#era) return link.close();
     this.#link = link;
     this.#set({ connection: 'online', problem: null });
+  }
+
+  /** Some networks swallow a connection without ever failing it, which would stop the retries. */
+  #openInTime(...args: Parameters<OpenLink>): Promise<Link> {
+    return new Promise((resolve, reject) => {
+      let late = false;
+      const timer = setTimeout(() => { late = true; reject(new Error('Timed out')); }, CONNECT_TIMEOUT_MS);
+      this.#open(...args).then(
+        (link) => { clearTimeout(timer); if (late) link.close(); else resolve(link); },
+        (e: unknown) => { clearTimeout(timer); reject(e); },
+      );
+    });
   }
 
   #closed(code: number, reason: string | undefined, era: number) {
@@ -140,11 +160,11 @@ export class NetClient implements GameClient {
     void this.#reconnect(era);
   }
 
+  /** Keeps trying until the server gives a final answer: friends may still be playing. */
   async #reconnect(era: number) {
     this.#set({ connection: 'reconnecting' });
     const code = this.#state.roomCode!;
-    const deadline = Date.now() + GIVE_UP_MS;
-    for (let attempt = 0; Date.now() < deadline; attempt++) {
+    for (let attempt = 0; ; attempt++) {
       await new Promise<void>((resolve) => {
         const timer = setTimeout(resolve, RETRY_MS[Math.min(attempt, RETRY_MS.length - 1)]);
         this.#wake = () => { clearTimeout(timer); resolve(); };
@@ -159,7 +179,6 @@ export class NetClient implements GameClient {
         if (reason) return this.#end(code, reason);
       }
     }
-    if (era === this.#era) this.#end(code, 'Could not reconnect to the game.');
   }
 
   #end(code: string, problem: string) {
@@ -233,9 +252,11 @@ export class NetClient implements GameClient {
   send = (message: Exclude<ClientMessage, { type: 'action' }>) => this.#link?.send(message);
 
   leave = () => {
-    const { roomCode } = this.#state;
+    const { roomCode, connection } = this.#state;
     this.send({ type: 'leave' });
-    if (roomCode) this.#dropSeat(roomCode);
+    // Once closed, any saved seat belongs to a newer window.
+    if (roomCode && connection !== 'closed') this.#dropSeat(roomCode);
+    this.#seat = null;
     // Give the message a moment to go out before the socket closes.
     const link = this.#link;
     this.#link = null;

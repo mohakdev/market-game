@@ -13,7 +13,12 @@ export const GameActionSchema = z.discriminatedUnion('type', [
     items: z.array(z.enum(GOODS)).max(BALANCE.crateSize),
     declared: z.enum(LEGAL_GOODS),
   }),
-  z.strictObject({ type: z.literal('setReady'), ready: z.boolean() }),
+  z.strictObject({
+    type: z.literal('setReady'),
+    ready: z.boolean(),
+    /** The phase the player was looking at. A Ready that arrives late must not count for the next one. */
+    during: z.strictObject({ round: z.int().min(1), phase: z.string().max(16) }).optional(),
+  }),
   z.strictObject({ type: z.literal('offerDeal'), to: PlayerIdSchema, terms: DealTermsSchema }),
   z.strictObject({ type: z.literal('counterDeal'), ...dealRef, terms: DealTermsSchema }),
   z.strictObject({ type: z.literal('acceptDeal'), ...dealRef }),

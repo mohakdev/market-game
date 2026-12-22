@@ -53,6 +53,7 @@ describe('escrow', () => {
       const deal = t.lastDeal();
       if (how === 'lapse') t.setCoins(t.A, 0).accept(t.B, deal);
       else t.do(t.A, { type: 'rejectDeal', dealId: deal.id, version: 1 });
+      if (how === 'withdraw') t.fails(t.B, { type: 'acceptDeal', dealId: deal.id, version: 1 }, 'stale_offer');
       const { deals, log } = viewFor(t.state, t.B);
       return { deals, log };
     };
@@ -150,6 +151,15 @@ describe('negotiation', () => {
     const d = t.lastDeal();
     t.fails(t.B, { type: 'acceptDeal', dealId: d.id, version: 1 }, 'unknown_target');
     t.fails(t.B, { type: 'acceptDeal', dealId: 'nope', version: 1 }, 'unknown_target');
+  });
+  test('offers and counters are capped per round', () => {
+    const t = packed();
+    for (let i = 0; i < 20; i++) {
+      t.offer(t.A, t.O, [now(t.A, 1)]);
+      t.do(t.A, { type: 'rejectDeal', dealId: t.lastDeal().id, version: 1 });
+    }
+    t.fails(t.A, { type: 'offerDeal', to: t.O, terms: [now(t.A, 1)] }, 'limit_reached');
+    t.offer(t.B, t.O, [now(t.B, 1)]);
   });
   test('nonsense terms are refused', () => {
     const t = packed();

@@ -15,12 +15,18 @@ import { useLatest, useVisibleViewport, useWide } from '../hooks.ts';
 import { isStale } from '../logic/draft.ts';
 import type { DealDraft } from '../logic/draft.ts';
 import { GOOD_NAMES, goodsText, listText, whoFrom } from '../logic/names.ts';
-import { isOfficer, meIn, waitingFor } from '../logic/round.ts';
+import { dealsMade, isOfficer, meIn, waitingFor } from '../logic/round.ts';
 import { termsProblem } from '../logic/sentences.ts';
 import { Icon } from '../parts/icons.tsx';
 import { SceneSlot } from '../parts/SceneSlot.tsx';
 
 type Tab = 'port' | 'deals' | 'chat' | 'prices';
+
+/** Has the player got a message half written? */
+const isWriting = () => {
+  const box = document.querySelector<HTMLInputElement>('.composer input, .composer textarea');
+  return box !== null && (box === document.activeElement || box.value !== '');
+};
 
 export function Game({ view, isRevealed }: { view: GameView; isRevealed: (id: PlayerId) => boolean }) {
   const { act, setPickable, onPick } = useUi();
@@ -46,7 +52,7 @@ export function Game({ view, isRevealed }: { view: GameView; isRevealed: (id: Pl
     setDraft(null);
     setBusy(false);
     panelRef.current?.scrollTo({ top: 0 });
-    setTab((t) => (t === 'chat' ? t : phase === 'deals' ? 'deals' : 'port'));
+    setTab((t) => (t === 'chat' && isWriting() ? t : phase === 'deals' ? 'deals' : 'port'));
   }, [phase]);
 
   const officer = isOfficer(view);
@@ -76,8 +82,9 @@ export function Game({ view, isRevealed }: { view: GameView; isRevealed: (id: Pl
     const others = waiting.filter((id) => id !== you).map(who.name);
     const waitText = others.length === 0 ? '' : `Waiting for ${others.length > 3 ? `${others.length} players` : listText(others)}`;
     const setReady = (ready: boolean) => () => void run(async () => {
-      if (phase === 'pack') await pack.idle();
-      await act({ type: 'setReady', ready });
+      // If the last change was refused, let them see it before they finish.
+      if (phase === 'pack' && !(await pack.idle())) return;
+      await act({ type: 'setReady', ready, during: { round, phase } });
     });
 
     if (phase === 'deals' && draft && (wide || tab === 'deals')) {
@@ -113,13 +120,13 @@ export function Game({ view, isRevealed }: { view: GameView; isRevealed: (id: Pl
       return { note: '', primary: finish };
     }
     if (phase === 'pack' && officer) return { note: waitText || 'All crates are packed' };
-    if (me.ready) return { note: waitText || 'Everyone is ready', secondary: { label: 'Not ready yet', run: setReady(false) } };
+    if (me.ready) return { note: waitText || (phase === 'deals' ? 'Deals are closing. You can still answer offers.' : 'Everyone is ready'), secondary: { label: 'Not ready yet', run: setReady(false) } };
     const label =
       phase === 'market' ? 'Ready'
       : phase === 'pack' ? (pack.crate.items.length ? 'Done packing' : 'Send nothing')
       : phase === 'deals' ? 'Done dealing'
       : round === view.totalRounds ? 'See the final count' : 'Ready for next round';
-    return { note: waitText, primary: { label, run: setReady(true) } };
+    return { note: waitText, primary: { label, run: setReady(true), quiet: phase === 'pack' && pack.crate.items.length === 0 } };
   })();
 
   const phasePanel =
@@ -138,6 +145,9 @@ export function Game({ view, isRevealed }: { view: GameView; isRevealed: (id: Pl
         <aside className="side"><Players />{wide && <Prices />}</aside>
         <main className="centre">
           <SceneSlot className="game-scene" />
+          {!wide && tab === 'chat' && !meIn(view).ready && (phase === 'pack' ? !officer : phase === 'inspection' && officer) && (
+            <button className="main offer-alert" onClick={() => setTab('port')}>{officer ? 'Choose crates to open' : 'Pack your crate'}</button>
+          )}
           <div className="panel" ref={panelRef} key={wide ? 'wide' : tab}>
             {wide || tab === 'port' ? phasePanel
               : tab === 'deals' ? <DealsPanel draft={draft} setDraft={setDraft} />
@@ -148,7 +158,7 @@ export function Game({ view, isRevealed }: { view: GameView; isRevealed: (id: Pl
             <footer className={`action-bar ${'primary' in actions && 'secondary' in actions ? 'two' : ''}`}>
               {actions.note && <p>{actions.note}</p>}
               {'secondary' in actions && actions.secondary && <button className="quiet" disabled={busy} onClick={actions.secondary.run}>{actions.secondary.label}</button>}
-              {'primary' in actions && actions.primary && <button className="main" disabled={busy || ('disabled' in actions.primary && actions.primary.disabled)} onClick={actions.primary.run}>{actions.primary.label}</button>}
+              {'primary' in actions && actions.primary && <button className={'quiet' in actions.primary && actions.primary.quiet ? 'quiet' : 'main'} disabled={busy || ('disabled' in actions.primary && actions.primary.disabled)} onClick={actions.primary.run}>{actions.primary.label}</button>}
             </footer>
           )}
         </main>
@@ -184,5 +194,5 @@ function Announcer({ view, isRevealed }: { view: GameView; isRevealed: (id: Play
   const found = view.phase === 'inspection'
     ? view.players.filter((p) => p.crate?.items && isRevealed(p.id)).map((p) => `${p.name}'s crate was opened. It held ${goodsText(p.crate!.items!)}, declared as ${GOOD_NAMES[p.crate!.declared]}.`)
     : [];
-  return <div className="visually-hidden" aria-live="polite"><p>{phaseText}</p>{found.map((t) => <p key={t}>{t}</p>)}</div>;
+  return <div className="visually-hidden" aria-live="polite"><p>{phaseText}</p>{dealsMade(view, who.name).map((t, i) => <p key={`deal${i}`}>{t}</p>)}{found.map((t) => <p key={t}>{t}</p>)}</div>;
 }

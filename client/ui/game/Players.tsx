@@ -39,7 +39,7 @@ export function Players() {
                 <span className="player-crate">{officer && <Icon name="badge" size={14} />}{crateNote(view, p.id)}</span>
               </span>
               <span className="player-status">{[seat, status].filter(Boolean).join(', ')}</span>
-              <span className="player-short">{officer ? 'Officer' : seat ? (seat === 'Stand-in bot' ? 'Stand-in' : seat) : p.id === view.you ? 'You' : ''}</span>
+              <span className="player-short">{officer ? 'Officer' : seat ? (seat === 'Stand-in bot' ? 'Stand-in' : seat) : ''}</span>
             </button>
           </li>
         );

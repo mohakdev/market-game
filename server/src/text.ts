@@ -2,7 +2,7 @@ import { LIMITS } from '@black-market/shared';
 
 // Letters that are easy to read aloud and never spell words.
 export const CODE_LETTERS = 'BCDFGHJKMNPQRSTVWXZ';
-export const CODE_LENGTH = 4;
+export const CODE_LENGTH = 5;
 
 /** Characters that take up space (or none) without showing anything. */
 const BLANK = /[\s\p{Cf}\p{M}\u115f\u1160\u2800\u3164\uffa0]/gu;

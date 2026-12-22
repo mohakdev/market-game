@@ -125,11 +125,15 @@ export function dealWorth(view: GameView, deal: Pick<DealView, 'terms'>): number
       // An officer decides who gets opened, so only the outcome they would choose can cost them.
       const opened = allowed / crates;
       const likely = term.condition === 'inspected' ? opened : 1 - opened;
-      value = term.amount * (isOfficer(view) && term.from !== view.you ? 1 : likely);
+      // The same goes for an officer who offers a bet on their own decision: they will never lose it.
+      const payerDecides = term.from === view.officerId && !isOfficer(view);
+      value = payerDecides ? 0 : term.amount * (isOfficer(view) && term.from !== view.you ? 1 : likely);
     }
     if (term.kind === 'salesShare') {
       const seller = view.players.find((p) => p.id === term.from)!;
-      const items = seller.crate?.items ?? Array(seller.crate?.count ?? 0).fill(seller.crate?.declared);
+      const count = seller.crate?.count ?? 0;
+      // Its own sales are priced as if the crate were rich, whatever is inside. Haggling must not reveal it.
+      const items = Array(count).fill(term.from === view.you ? 'gems' : seller.crate?.declared);
       value = (saleValue(view.balance, view.pricePct, items) * term.percent) / 100;
     }
     return sum + (term.from === view.you ? -value : value);

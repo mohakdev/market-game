@@ -17,8 +17,11 @@ const BOT_NAMES = ['Barnacle', 'Mistral', 'Pepper', 'Quill', 'Saffron', 'Tides',
 const MIN_PHASE_MS = 1_500;
 /** Pause between the last person readying up and the phase ending. */
 const READY_PAUSE_MS = 600;
-/** Longer in Deals, so a bot can still answer an offer made at the last moment. */
-const READY_PAUSE_DEALS_MS = 2_500;
+/**
+ * Longer in Deals, and shown on the clock. Open offers can still be answered but no new ones made, so
+ * nobody loses an offer that arrived just before the last person readied up.
+ */
+const READY_PAUSE_DEALS_MS = 5_000;
 
 /** A Ready this soon after a phase began was almost certainly meant for the one before. */
 const LATE_READY_MS = 300;
@@ -48,6 +51,10 @@ export interface HostOptions {
   emptyRoomMs?: number;
   /** The same, before anyone has ever connected. */
   neverJoinedMs?: number;
+  /** Closes a lobby or a finished game that nobody has touched for this long. */
+  idleRoomMs?: number;
+  lobbySeatMs?: number;
+  actionsPerSecond?: number;
 }
 
 interface Seat {
@@ -59,8 +66,12 @@ interface Seat {
   connected: boolean;
   /** They chose to leave, rather than losing their connection. */
   left: boolean;
+  /** Gone long enough that the room should carry on without them. */
+  away: boolean;
+  everConnected: boolean;
+  actions: { count: number; since: number };
   brain: BotBrain | null;
-  pending: { kind: StepKind; cancel: Cancel } | null;
+  pending: Map<StepKind, Cancel>;
   graceTimer: Cancel | null;
   /** The last view sent, so nothing is sent when nothing they can see has changed. */
   lastView: string;
@@ -76,6 +87,9 @@ export class GameHost {
   private options: Required<HostOptions>;
   private seats: Seat[] = [];
   private hostId: PlayerId = '';
+  /** Whoever opened the room. They get the host role back when they return. */
+  private founderId: PlayerId | null = null;
+  private lastActivity: number;
   private nextSeat = 1;
   private chat = new Chat();
   private state: GameState | null = null;
@@ -92,8 +106,11 @@ export class GameHost {
   constructor(ports: HostPorts, options: HostOptions) {
     this.ports = ports;
     this.options = {
-      timeScale: 1, botTakeoverMs: LIMITS.botTakeoverMs, emptyRoomMs: 180_000, neverJoinedMs: 20_000, ...options,
+      timeScale: 1, botTakeoverMs: LIMITS.botTakeoverMs, emptyRoomMs: 180_000, neverJoinedMs: 20_000,
+      idleRoomMs: 1_800_000, lobbySeatMs: LIMITS.lobbySeatMs, actionsPerSecond: LIMITS.actionsPerSecond, ...options,
     };
+    this.lastActivity = ports.now();
+    this.watchIdle(this.options.idleRoomMs);
     this.waitWhileEmpty(this.options.neverJoinedMs);
   }
 
@@ -116,7 +133,11 @@ export class GameHost {
     this.cancel(this.emptyTimer);
     this.emptyTimer = null;
     seat.connected = true;
+    seat.everConnected = true;
     seat.left = false;
+    seat.away = false;
+    this.lastActivity = this.ports.now();
+    this.founderId ??= id;
     if (seat.control === 'standIn') {
       this.stopBot(seat);
       seat.control = 'human';
@@ -153,6 +174,7 @@ export class GameHost {
   receive(from: PlayerId, raw: unknown) {
     const seat = this.seat(from);
     if (this.disposed || !seat?.connected) return;
+    this.lastActivity = this.ports.now();
     const parsed = ClientMessageSchema.safeParse(raw);
     if (parsed.success) {
       this.handle(seat, parsed.data);
@@ -172,7 +194,9 @@ export class GameHost {
   private handle(seat: Seat, message: ClientMessage) {
     switch (message.type) {
       case 'action': {
-        const error = this.act(seat.id, message.action);
+        const error = this.tooFast(seat)
+          ? oops('limit_reached', 'Slow down a little, then try again.')
+          : this.act(seat.id, message.action);
         this.sync();
         this.ports.send(seat.id, { type: 'actionResult', requestId: message.requestId, error });
         return;
@@ -240,8 +264,8 @@ export class GameHost {
       // Ids are never reused, so an old mute or message cannot attach to someone new.
       id: `p${this.nextSeat++}`,
       name: uniqueName(name, this.seats.map((s) => s.name)),
-      token, control: token ? 'human' : 'bot', connected: false, left: false,
-      brain: null, pending: null, graceTimer: null, lastView: '',
+      token, control: token ? 'human' : 'bot', connected: false, left: false, away: false, everConnected: false,
+      actions: { count: 0, since: 0 }, brain: null, pending: new Map(), graceTimer: null, lastView: '',
     };
     this.seats.push(seat);
     this.chat.join(seat.id);
@@ -284,8 +308,20 @@ export class GameHost {
     this.cancel(seat.graceTimer);
     seat.graceTimer = this.after(this.options.botTakeoverMs, () => {
       seat.graceTimer = null;
-      if (this.state) this.standIn(seat);
-      else this.removeSeat(seat);
+      if (this.state) {
+        this.standIn(seat);
+      } else if (seat.everConnected && !seat.away) {
+        // Probably sharing the link from another app. Pass the host role on, but keep the seat.
+        seat.away = true;
+        this.settleHost();
+        seat.graceTimer = this.after(this.options.lobbySeatMs - this.options.botTakeoverMs, () => {
+          seat.graceTimer = null;
+          this.removeSeat(seat);
+          this.sendRoom();
+        });
+      } else {
+        this.removeSeat(seat);
+      }
       this.sendRoom();
       this.sync();
     });
@@ -300,15 +336,20 @@ export class GameHost {
   }
 
   private stopBot(seat: Seat) {
-    this.cancel(seat.pending?.cancel ?? null);
-    seat.pending = null;
+    for (const cancel of seat.pending.values()) cancel();
+    seat.pending.clear();
     seat.brain = null;
   }
 
   /** The host is always a person who is here, unless nobody is. */
   private settleHost() {
+    const founder = this.founderId === null ? undefined : this.seat(this.founderId);
+    if (founder?.connected) {
+      this.hostId = founder.id;
+      return;
+    }
     const current = this.seat(this.hostId);
-    if (current?.control === 'human') return;
+    if (current?.control === 'human' && !current.away) return;
     const next = this.seats.find((s) => s.control === 'human' && s.connected);
     if (next) this.hostId = next.id;
     else if (!current) this.hostId = this.seats.find((s) => s.control === 'human')?.id ?? this.seats[0]?.id ?? '';
@@ -317,6 +358,21 @@ export class GameHost {
   private waitWhileEmpty(ms: number) {
     if (this.seats.some((s) => s.connected) || this.emptyTimer) return;
     this.emptyTimer = this.after(ms, () => this.ports.shutDown('empty'));
+  }
+
+  private watchIdle(ms: number) {
+    this.after(ms, () => {
+      const playing = this.state !== null && this.state.phase !== 'finished';
+      const left = playing ? this.options.idleRoomMs : this.lastActivity + this.options.idleRoomMs - this.ports.now();
+      if (left <= 0) this.ports.shutDown('empty');
+      else this.watchIdle(left);
+    });
+  }
+
+  private tooFast(seat: Seat): boolean {
+    const now = this.ports.now();
+    if (now - seat.actions.since >= 1_000) seat.actions = { count: 0, since: now };
+    return ++seat.actions.count > this.options.actionsPerSecond;
   }
 
   // -------------------------------------------------------------- game
@@ -328,6 +384,7 @@ export class GameHost {
     });
     for (const seat of this.seats) {
       if (seat.control === 'bot') seat.brain = new BotBrain(false, this.ports.random);
+      if (seat.away) this.standIn(seat);
     }
     this.beginPhase();
     this.sendRoom();
@@ -354,6 +411,13 @@ export class GameHost {
     if (!this.state) return oops('wrong_phase', 'The game has not started.');
     // The timer callback may be waiting behind this message. The deadline wins.
     if (this.phaseEndsAt !== null && this.ports.now() >= this.phaseEndsAt) this.advance();
+    if (action.type === 'setReady' && action.during &&
+      (action.during.round !== this.state.round || action.during.phase !== this.state.phase)) {
+      return oops('wrong_phase', 'A new phase has just begun.');
+    }
+    if ((action.type === 'offerDeal' || action.type === 'counterDeal') && this.dealsClosing()) {
+      return oops('wrong_phase', 'Everyone is done, so deals are closing. Choose "Not ready yet" to keep dealing.');
+    }
     if (
       action.type === 'setReady' && action.ready &&
       this.ports.now() - this.phaseStartedAt < LATE_READY_MS * this.options.timeScale
@@ -363,7 +427,7 @@ export class GameHost {
     const clean = cleanAction(action);
     if (!clean) return oops('invalid', 'Write something in the promise first.');
     const result = this.apply(id, clean);
-    return result.ok ? null : result.error;
+    return result.error ?? null;
   }
 
   private apply(id: PlayerId, action: GameAction): ActionResult {
@@ -385,6 +449,10 @@ export class GameHost {
     this.phaseStartedAt = this.ports.now();
     this.phaseEndsAt = phase === 'finished' ? null : this.phaseStartedAt + PHASE_SECONDS[phase] * 1_000 * this.options.timeScale;
     this.readySince = null;
+  }
+
+  private dealsClosing() {
+    return this.state?.phase === 'deals' && everyoneReady(this.state);
   }
 
   /** When the phase should end as things stand. Never later than the public deadline. */
@@ -419,21 +487,26 @@ export class GameHost {
   private driveBots() {
     for (const seat of this.seats) {
       if (!seat.brain || !this.state) continue;
-      const step = seat.brain.next(viewFor(this.state, seat.id));
-      if (step && step.kind === seat.pending?.kind) continue;
-      this.cancel(seat.pending?.cancel ?? null);
-      seat.pending = null;
-      if (!step) continue;
-      const left = (this.phaseEndsAt ?? Infinity) - this.ports.now();
-      const delay = Math.min(step.delayMs * this.options.timeScale, left * 0.6);
-      const cancel = this.after(delay, () => {
-        seat.pending = null;
-        if (this.state && seat.brain) {
-          seat.brain.perform(step.kind, viewFor(this.state, seat.id), (action) => this.apply(seat.id, action).ok);
-        }
-        this.sync();
-      });
-      seat.pending = { kind: step.kind, cancel };
+      const steps = seat.brain.steps(viewFor(this.state, seat.id));
+      for (const [kind, cancel] of seat.pending) {
+        if (steps.some((s) => s.kind === kind)) continue;
+        cancel();
+        seat.pending.delete(kind);
+      }
+      for (const { kind, delayMs } of steps) {
+        if (seat.pending.has(kind)) continue;
+        const left = (this.phaseEndsAt ?? Infinity) - this.ports.now();
+        seat.pending.set(kind, this.after(Math.min(delayMs * this.options.timeScale, left * 0.6), () => {
+          seat.pending.delete(kind);
+          if (this.state && seat.brain) {
+            seat.brain.perform(kind, viewFor(this.state, seat.id), (action) => {
+              const result = this.apply(seat.id, action);
+              return result.ok && !result.error;
+            });
+          }
+          this.sync();
+        }));
+      }
     }
   }
 
@@ -442,10 +515,10 @@ export class GameHost {
   /** Call after any change: tells players, wakes bots and resets the clock. */
   private sync() {
     if (this.disposed || !this.state) return;
+    const phaseEndsAt = this.dealsClosing() ? this.phaseTarget() : this.phaseEndsAt;
     for (const seat of this.seats) {
       if (!seat.connected) continue;
       const view = viewFor(this.state, seat.id);
-      const { phaseEndsAt } = this;
       const key = JSON.stringify([view, phaseEndsAt]);
       // Silence matters: an extra message would hint that someone just did something in secret.
       if (key === seat.lastView) continue;

@@ -24,11 +24,12 @@
 .deal-buttons { display: flex; gap: 8px; }
 .deal-buttons button { flex: 1; padding-inline: 8px; max-width: 200px; }
 
-.deal-partners { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
+.deal-partners { display: grid; grid-template-columns: repeat(auto-fill, minmax(165px, 1fr)); gap: 8px; }
 .deal-partners button { display: flex; align-items: center; gap: 8px; background: var(--slate); min-height: 52px; text-align: left; padding: 6px 10px; }
 .deal-partners button:hover { background: #294568; }
 .deal-partners span { flex: 1; min-width: 0; line-height: 1.15; }
-.deal-partners small { display: block; color: var(--lantern); font-weight: 700; }
+.deal-partners small { display: block; font-size: .8125rem; color: var(--moon-soft); }
+.deal-partners small.is-officer { color: var(--lantern); font-weight: 700; }
 
 .builder-head { scroll-margin-top: 48px; }
 .builder-head h3 { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
@@ -75,3 +76,5 @@
 .composer button:disabled { background: #5b6880; }
 .composer-note { grid-column: 1 / -1; min-height: 1.25rem; font-size: .8125rem; }
 .composer-note.warn { color: var(--stamp); font-weight: 700; }
+
+.wide .chat-channels { grid-template-columns: 1fr 1fr; }

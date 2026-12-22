@@ -44,7 +44,7 @@ async function until<T>(check: () => T | null | undefined | false, ms = 5_000): 
 it('plays over real sockets, with refreshes, second tabs and a finish', async () => {
   const a = new Player(await client.create('port', { nickname: 'Ann' }));
   const { roomCode } = await until(() => a.last('seated'));
-  expect(roomCode).toMatch(/^[A-Z]{4}$/);
+  expect(roomCode).toMatch(/^[A-Z]{5}$/);
   const b = new Player(await client.joinById(roomCode.toLowerCase(), { nickname: 'Ann' }));
   const c = new Player(await client.joinById(roomCode, { nickname: 'Cy' }));
   const seat = await until(() => b.last('seated'));

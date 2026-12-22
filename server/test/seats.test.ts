@@ -58,7 +58,41 @@ describe('lobby', () => {
     h.clock.advance(19_000);
     expect(h.last(c, 'room').hostId).toBe(b);
     h.clock.advance(2_000);
-    expect(h.last(c, 'room')).toMatchObject({ hostId: c, seats: [{ playerId: c }] });
+    // The role moves on, but someone sharing the link from another app keeps their seat.
+    expect(h.last(c, 'room')).toMatchObject({ hostId: c, seats: [{ playerId: b, connected: false }, { playerId: c }] });
+    h.clock.advance(135_000);
+    expect(h.last(c, 'room').seats).toHaveLength(1);
+  });
+
+  it('gives the host role back to whoever opened the room', () => {
+    const h = new Harness();
+    const [a, b] = [h.enter('A'), h.enter('B')];
+    h.host.disconnect(a);
+    h.clock.advance(60_000);
+    expect(h.last(b, 'room').hostId).toBe(b);
+    expect(h.enter('A', h.token(a))).toBe(a);
+    expect(h.last(b, 'room').hostId).toBe(a);
+  });
+
+  it('lets someone who was away at the start take their seat back mid-game', () => {
+    const h = new Harness();
+    const [a, b, c] = [h.enter('A'), h.enter('B'), h.enter('C')];
+    h.host.disconnect(c);
+    h.clock.advance(30_000);
+    h.say(a, { type: 'startGame' });
+    expect(h.seatInfo(b, c)?.control).toBe('standIn');
+    h.enter('C', h.token(c));
+    expect(h.seatInfo(b, c)?.control).toBe('human');
+  });
+
+  it('closes a lobby nobody touches, but never a game in progress', () => {
+    const h = new Harness({ idleRoomMs: 60_000 });
+    h.enter('A');
+    h.clock.advance(61_000);
+    expect(h.shutDown).toBe('empty');
+    const { h: g } = Harness.people(3, { idleRoomMs: 1_000 });
+    g.clock.advance(30_000);
+    expect(g.shutDown).toBeNull();
   });
 
   it('gives a refreshed player the same seat in the lobby', () => {
@@ -161,7 +195,7 @@ describe('playing again', () => {
     h.say(a, { type: 'playAgain' });
     expect(h.last(a, 'room')).toMatchObject({ started: false, hostId: a });
     expect(h.last(a, 'room').seats).toHaveLength(3);
-    h.clock.advance(21_000);
+    h.clock.advance(151_000);
     expect(h.last(a, 'room').seats).toHaveLength(2);
     h.enter('New');
     h.say(a, { type: 'startGame' });

@@ -1,4 +1,4 @@
-import type { PlayerId } from '@black-market/shared';
+import type { Balance, PlayerId } from '@black-market/shared';
 import { useGame, useUi } from '../context.ts';
 import { useWide } from '../hooks.ts';
 import { JudgePromises } from '../deals/Judge.tsx';
@@ -52,6 +52,11 @@ export function DealsOverview({ incoming, onDeals, onDeal }: { incoming: number;
   );
 }
 
+function finePerItem(b: Balance): string {
+  const fines = Object.values(b.basePrice).map((p) => (p * b.officer.finePct) / 100);
+  return `${Math.min(...fines)} to ${Math.max(...fines)}`;
+}
+
 function YourCrate() {
   const { view } = useGame();
   const crate = meIn(view).crate;
@@ -76,16 +81,21 @@ function YourCrate() {
 export function InspectionPanel({ selected, select }: { selected: PlayerId | null; select: (id: PlayerId) => void }) {
   const { view, who, isRevealed } = useGame();
   const officer = isOfficer(view);
-  const crates = view.players.filter((p) => p.crate);
+  // Whatever was opened last is what everyone wants to see.
+  const order = view.log.flatMap((e) => (e.type === 'crateOpened' && e.round === view.round ? [e.merchantId] : []));
+  const crates = view.players.filter((p) => p.crate)
+    .sort((a, b) => (officer ? 0 : order.indexOf(b.id) - order.indexOf(a.id)));
   const opened = crates.filter((p) => p.crate!.opened).length;
   const left = view.inspectionsAllowed - opened;
   return (
     <>
-      {!officer && <YourCrate />}
+      {!officer && opened === 0 && <YourCrate />}
       <PublicSheet className="inspection">
         <h2>{officer
           ? left > 0 ? `Choose a crate. ${left} ${left === 1 ? 'inspection' : 'inspections'} left.` : crates.length ? 'No inspections left' : 'Nobody sent a crate'
+          : left === 0 ? `${who.name(view.officerId)} has no inspections left`
           : `${who.name(view.officerId)} can open ${left === view.inspectionsAllowed ? '' : 'another '}${left} of ${crates.length} crates`}</h2>
+        {officer && left > 0 && crates.length > 0 && <p className="small">Honest crate: you pay {view.balance.officer.honestPayoutPerItem} coins per item. Hidden goods: you earn {finePerItem(view.balance)} each.</p>}
         <ul className="crate-list">
           {crates.map((p) => {
             const crate = p.crate!;
@@ -110,6 +120,7 @@ export function InspectionPanel({ selected, select }: { selected: PlayerId | nul
           })}
         </ul>
       </PublicSheet>
+      {!officer && opened > 0 && <YourCrate />}
     </>
   );
 }
@@ -120,7 +131,7 @@ function CrateDeals({ id }: { id: PlayerId }) {
   const deals = dealsAbout(view, id);
   if (deals.length === 0) return null;
   const { opened, shut } = dealStakes(view, id);
-  const pays = (n: number) => (n === 0 ? 'nothing' : n > 0 ? `you ${coinsText(n)}` : `out ${coinsText(-n)} of yours`);
+  const pays = (n: number) => (n === 0 ? 'your deals pay nothing' : n > 0 ? `you get ${coinsText(n)}` : `you pay ${coinsText(-n)}`);
   return (
     <div className="crate-deals">
       <p className="sheet-who"><Icon name="eye" size={16} />Your deals about this crate</p>
@@ -130,7 +141,7 @@ function CrateDeals({ id }: { id: PlayerId }) {
           (t.kind === 'handshake' && 'crateOf' in t.promise && t.promise.crateOf === id))
           .map((t, i) => <li key={d.id + i}><Icon name={isEnforced(t) ? 'seal' : 'hand'} size={16} /><span>{describeTerm(who, t, d.parties)}{!isEnforced(t) && (isTip(t) ? ' (may be false)' : ' (not enforced)')}</span></li>))}
       </ul>
-      {(opened !== 0 || shut !== 0) && <p><b>Deals pay {pays(opened)} if you open it, {pays(shut)} if you do not.</b></p>}
+      {(opened !== 0 || shut !== 0) && <p><b>Leave it shut: {pays(shut)}. Open it: {pays(opened)}.</b></p>}
     </div>
   );
 }

@@ -65,5 +65,11 @@ export function useVisibleViewport() {
       document.documentElement.style.removeProperty('--visible-top');
     };
   }, []);
+  useEffect(() => {
+    if (!keyboard) return;
+    // The panel has just shrunk, which can leave the box being typed in out of sight.
+    const frame = requestAnimationFrame(() => document.activeElement?.scrollIntoView({ block: 'center' }));
+    return () => cancelAnimationFrame(frame);
+  }, [keyboard]);
   return keyboard;
 }

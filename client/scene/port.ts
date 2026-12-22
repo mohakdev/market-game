@@ -446,22 +446,28 @@ export class Port {
     }
     const size = clamp(0.72 + this.camera.zoom * 0.28, 0.86, 1.3);
     const seen = 1 - clamp(this.push * 2);
-    for (const seat of this.seats.values()) this.tickSeat(seat, time, size, seen);
+    const named = this.namesFit(size);
+    for (const seat of this.seats.values()) this.tickSeat(seat, time, size, seen, named);
     this.tickEffects(dt);
   }
 
-  private tickSeat(seat: Seat, time: number, size: number, seen: number) {
+  /** Names show in full or not at all: a name cut to three letters helps nobody. */
+  private namesFit(size: number): boolean {
+    const [a, b] = this.layout.stalls;
+    const { zoom } = this.camera;
+    const step = Math.abs(b!.x - a!.x) * zoom;
+    // Alternate stalls stand further back. If that lifts their labels clear, only every other one competes.
+    const clear = Math.abs(b!.y - a!.y) * zoom > 27 * size;
+    return [...this.seats.values()].every(({ label, onDuty }) =>
+      label.fullWidth(onDuty) * size < step * (clear ? (onDuty ? 1.6 : 1.9) : 1) - 4);
+  }
+
+  private tickSeat(seat: Seat, time: number, size: number, seen: number, named: boolean) {
     const { person, crate, label, tag, crown, onDuty } = seat;
     person.tick(time, this.still);
-    const { badge, kind, stalls } = this.layout;
+    const { badge } = this.layout;
     const top = onDuty ? this.toScreen(badge.x, badge.y) : this.toScreen(seat.stallAt.x + 4, seat.stallAt.y - 104);
-    // When stalls are close together, lift every other label so neighbours can both be wide.
-    const step = stalls[1]!.x - stalls[0]!.x;
-    const crowded = kind === 'wide' && step * this.camera.zoom < 104;
-    // The officer's name sits at the end of the row, so it takes the height its neighbour does not.
-    const lifted = crowded && (onDuty ? stalls.length : seat.index) % 2 === 0;
-    if (lifted) top.y -= 10;
-    label.set(onDuty, ((crowded ? step * 1.75 : onDuty ? step * 1.3 : step) * this.camera.zoom - 4) / size);
+    label.set(onDuty, named);
     label.view.scale.set(size);
     const half = (label.width * size) / 2 + 3;
     label.view.position.set(clamp(top.x, half, Math.max(half, this.width - half)), Math.max(13 * size, top.y - 6 * size));

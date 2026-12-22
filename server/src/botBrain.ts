@@ -30,8 +30,20 @@ export class BotBrain {
     this.style = standIn ? STAND_IN_STYLE : casualBot(rng);
   }
 
+  /**
+   * Everything it is getting round to. In Deals, answering runs beside the rest: ready marks are
+   * public, so an offer that delayed one would give the secret away.
+   */
+  steps(view: GameView): Step[] {
+    const steps: (Step | null)[] = [this.next(view)];
+    if (view.phase === 'deals' && !this.standIn && answerOffers(view).length > 0) {
+      steps.push({ kind: 'answer', delayMs: 800 + this.rng() * 1_100 });
+    }
+    return steps.filter((s) => s !== null);
+  }
+
   /** The next thing to do, or null to wait. */
-  next(view: GameView): Step | null {
+  private next(view: GameView): Step | null {
     const me = view.players.find((p) => p.id === view.you)!;
     const officer = view.officerId === view.you;
     const step = (kind: StepKind, min: number, max: number): Step =>
@@ -46,10 +58,7 @@ export class BotBrain {
         if (this.packedRound !== view.round && !(this.standIn && me.crate)) return step('pack', 3_000, 9_000);
         return readyIn(500, 1_500);
       case 'deals':
-        if (!this.standIn) {
-          if (answerOffers(view).length > 0) return step('answer', 800, 1_900);
-          if (!officer && this.offeredRound !== view.round) return step('offer', 2_000, 7_000);
-        }
+        if (!this.standIn && !officer && this.offeredRound !== view.round) return step('offer', 2_000, 7_000);
         return readyIn(1_000, 2_500);
       case 'inspection': {
         if (!officer) return null;

@@ -15,7 +15,8 @@ import {
 import { makeRng, shuffled } from './rng.ts';
 
 export type ActionResult =
-  | { ok: true; state: GameState }
+  /** `error` is set when the move changed something but the player must still be told it failed. */
+  | { ok: true; state: GameState; error?: ActionError }
   | { ok: false; error: ActionError };
 
 export interface NewGame {
@@ -45,6 +46,8 @@ export function createGame({ players, seed, balance = BALANCE }: NewGame): GameS
     opened: [],
     ready: [],
     deals: [],
+    offersMade: {},
+    contrabandBuys: {},
     log: [],
     bankIssued: 0,
   };
@@ -60,6 +63,8 @@ const copy = (s: GameState): GameState => ({
   crates: { ...s.crates },
   opened: [...s.opened],
   ready: [...s.ready],
+  offersMade: { ...s.offersMade },
+  contrabandBuys: { ...s.contrabandBuys },
   deals: s.deals.map((d) => ({ ...d, outcomes: [...d.outcomes] })),
   log: [...s.log],
 });
@@ -104,15 +109,15 @@ export function applyAction(state: GameState, playerId: PlayerId, action: GameAc
   const next = copy(state);
   try {
     if (!next.players.some((p) => p.id === playerId)) reject('not_allowed', 'You are not in this game.');
-    perform(next, playerId, action);
-    return { ok: true, state: next };
+    const error = perform(next, playerId, action);
+    return error ? { ok: true, state: next, error } : { ok: true, state: next };
   } catch (e) {
     if (e instanceof Rejected) return { ok: false, error: { code: e.code, message: e.message } };
     throw e;
   }
 }
 
-function perform(state: GameState, me: PlayerId, action: GameAction): void {
+function perform(state: GameState, me: PlayerId, action: GameAction): ActionError | void {
   switch (action.type) {
     case 'packCrate': return packCrate(state, me, action.items, action.declared);
     case 'setReady': {
@@ -141,6 +146,11 @@ function packCrate(state: GameState, me: PlayerId, items: Good[], declared: Extr
     const extra = countOf(items, good) - countOf(before, good);
     if (extra > state.stockLeft[good]) reject('sold_out', `Not enough ${good} left in port.`);
   }
+  if (CONTRABAND_GOODS.some((good) => countOf(items, good) > countOf(before, good))) {
+    const buys = (state.contrabandBuys[me] ?? 0) + 1;
+    if (buys > LIMITS.contrabandBuysPerRound) reject('limit_reached', 'You have swapped contraband too often this round.');
+    state.contrabandBuys[me] = buys;
+  }
   const extraCost = crateCost(state.balance, items) - crateCost(state.balance, before);
   if (extraCost > player.coins) reject('cannot_afford', 'You cannot afford that crate.');
 
@@ -161,7 +171,7 @@ function openDeal(state: GameState, me: PlayerId, ref: { dealId: string; version
   requireDeals(state);
   const deal = state.deals.find((d) => d.id === ref.dealId && d.parties.includes(me));
   if (!deal) return reject('unknown_target', 'No such deal.');
-  if (deal.status !== 'open') reject('stale_offer', 'That offer is no longer available.');
+  if (deal.status !== 'open') reject('stale_offer', GONE);
   if (deal.version !== ref.version) reject('stale_offer', 'That offer has changed. Check the new terms.');
   return deal;
 }
@@ -178,6 +188,14 @@ function dealId(state: GameState, a: PlayerId, b: PlayerId) {
   return `${[a, b].sort().join('~')}~${between + 1}`;
 }
 
+function countOffer(state: GameState, me: PlayerId) {
+  const made = (state.offersMade[me] ?? 0) + 1;
+  if (made > LIMITS.offersPerRound) reject('limit_reached', 'You have made too many offers this round.');
+  state.offersMade[me] = made;
+}
+
+const GONE = 'That offer is no longer available.';
+
 function offerDeal(state: GameState, me: PlayerId, { to, terms }: Extract<GameAction, { type: 'offerDeal' }>) {
   requireDeals(state);
   if (to === me || !state.players.some((p) => p.id === to)) reject('unknown_target', 'Pick another player.');
@@ -188,6 +206,7 @@ function offerDeal(state: GameState, me: PlayerId, { to, terms }: Extract<GameAc
   if (problem) reject(problem.code, problem.message);
   requireOwnSide(state, me, terms);
 
+  countOffer(state, me);
   const deal: Deal = {
     id: dealId(state, me, to), round: state.round, parties, version: 1, offeredBy: me,
     terms, status: 'open', outcomes: terms.map(() => null),
@@ -202,6 +221,7 @@ function counterDeal(state: GameState, me: PlayerId, action: Extract<GameAction,
   const problem = checkTerms(state, action.terms, deal.parties);
   if (problem) reject(problem.code, problem.message);
   requireOwnSide(state, me, action.terms);
+  countOffer(state, me);
 
   const to = otherParty(deal, me);
   deal.version++;
@@ -213,7 +233,7 @@ function counterDeal(state: GameState, me: PlayerId, action: Extract<GameAction,
   });
 }
 
-function acceptDeal(state: GameState, me: PlayerId, action: Extract<GameAction, { type: 'acceptDeal' }>) {
+function acceptDeal(state: GameState, me: PlayerId, action: Extract<GameAction, { type: 'acceptDeal' }>): ActionError | void {
   const deal = openDeal(state, me, action);
   if (deal.offeredBy === me) reject('not_allowed', 'You cannot accept your own offer.');
   requireOwnSide(state, me, deal.terms);
@@ -224,7 +244,7 @@ function acceptDeal(state: GameState, me: PlayerId, action: Extract<GameAction, 
     deal.status = 'lapsed';
     record(state, [offerer], { type: 'offerLapsed', dealId: deal.id });
     record(state, [me], { type: 'dealClosed', dealId: deal.id, how: 'unavailable' });
-    return;
+    return { code: 'stale_offer', message: GONE };
   }
 
   // Take everything from both sides first, then hand over what is due now.
@@ -329,6 +349,8 @@ function startRound(state: GameState) {
   const officer = state.players[(state.round - 1) % state.players.length]!;
   state.officerId = officer.id;
   state.crates = {};
+  state.offersMade = {};
+  state.contrabandBuys = {};
   state.opened = [];
   state.stockStart = stockFor(state.balance, state.players.length - 1);
   state.stockLeft = { ...state.stockStart };

@@ -51,7 +51,7 @@ async function main() {
   };
 
   const ana = await open('Ana', 1280, 800);
-  const ben = await open('Ben', 1440, 900);
+  const ben = await open('Ben', 844, 390, true);
   const cleo = await open('Cleo', 390, 844, true);
 
   await ana.page.goto(URL);
@@ -59,7 +59,7 @@ async function main() {
   await snap(ana, '0-home');
   await ana.page.getByRole('button', { name: 'Create a room' }).click();
   const link = await ana.page.getByLabel('Invite link').inputValue();
-  check(/\/r\/[A-Z]{4}$/.test(link), `room link ${link}`);
+  check(/\/r\/[A-Z]{5}$/.test(link), `room link ${link}`);
   await join(ben, link);
   await join(cleo, link);
   await ana.page.getByRole('button', { name: 'Add a bot' }).first().click();
@@ -99,7 +99,7 @@ async function main() {
           await snap(p, '4-private');
         }
         // Everyone tries to buy the officer once, or answers what they were sent.
-        const target = page.getByRole('button', { name: /Officer$/ }).last();
+        const target = page.getByRole('button', { name: /Customs officer$/ }).last();
         if (await target.count()) {
           await target.click({ timeout: 700 }).catch(() => {});
           await click(page, 'Pay the officer if your crate stays shut');

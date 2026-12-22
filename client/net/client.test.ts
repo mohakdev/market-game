@@ -45,6 +45,24 @@ test('keeps retrying while the server is unreachable, and stops when the room is
   expect(client.getState()).toMatchObject({ connection: 'closed', problem: expect.stringContaining('does not exist') });
 });
 
+test('an attempt that never answers does not stop the retries', async () => {
+  const events: LinkEvents[] = [];
+  let hang = false;
+  const client = new NetClient((_code, _options, e) => {
+    events.push(e);
+    return hang ? new Promise(() => {}) : Promise.resolve({ send: () => {}, close: () => {} });
+  });
+  await client.createRoom('Ana');
+  events[0]!.onMessage({ type: 'seated', playerId: 'p1', seatToken: 'secret-token-123', roomCode: 'BCDF' });
+  hang = true;
+  events[0]!.onClose(1006, undefined);
+  await vi.advanceTimersByTimeAsync(600_000);
+  expect(events.length).toBeGreaterThan(20);
+  hang = false;
+  await vi.advanceTimersByTimeAsync(25_000);
+  expect(client.getState().connection).toBe('online');
+});
+
 test.each([CLOSE_CODES.removed, CLOSE_CODES.replaced, CLOSE_CODES.roomClosed])('close code %i is final', async (code) => {
   const { client, calls, seat } = setup();
   await client.joinRoom('bcdf', 'Ana');

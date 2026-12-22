@@ -161,6 +161,17 @@ describe('PackSync', () => {
     expect(sync.error).toContain('gems');
     expect([...sync.soldOut]).toEqual(['gems']);
   });
+  it('keeps what else was tapped when contraband is refused, and says the edit failed', async () => {
+    sync.edit({ items: ['relics'], declared: 'tea' });
+    let result: boolean | null = null;
+    sync.edit({ items: ['tea', 'relics'], declared: 'tea' });
+    void sync.idle().then((ok) => { result = ok; });
+    answer[0]!({ code: 'sold_out', message: 'Not enough relics left in port.' }); await tick();
+    expect(sent[1]).toEqual(tea(1));
+    answer[1]!(null); await tick();
+    expect(result).toBe(false);
+    expect(sync.error).toContain('relics');
+  });
   it('waits for the last edit before going idle', async () => {
     let idle = false;
     sync.edit(tea(1)); void sync.idle().then(() => { idle = true; }); sync.edit(tea(2));

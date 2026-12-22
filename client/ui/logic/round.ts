@@ -133,3 +133,8 @@ export function promisesToJudge(view: GameView) {
       term.kind === 'handshake' && term.promise.type === 'freeText' && term.from !== view.you &&
       deal.outcomes[termIndex]?.result === 'unjudged' ? [{ deal, term, termIndex }] : []));
 }
+
+/** Everyone may know that two players have a deal, though not what is in it. */
+export const dealsMade = (view: GameView, name: (id: PlayerId) => string): string[] =>
+  view.log.flatMap((e) => (e.type === 'dealMade' && e.round === view.round
+    ? [`${name(e.players[0])} and ${name(e.players[1])} made a deal.`] : []));

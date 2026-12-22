@@ -68,6 +68,12 @@ describe('packing', () => {
     t.pack(t.A, ['relics', 'tea'], 'tea');
     t.pack(t.B, ['relics'], 'tea');
   });
+  test('contraband cannot be bought and returned for ever', () => {
+    const t = new Table().to('pack');
+    for (let i = 0; i < 12; i++) t.pack(t.A, ['gems'], 'tea').pack(t.A, ['tea'], 'tea');
+    t.fails(t.A, { type: 'packCrate', items: ['gems'], declared: 'tea' }, 'limit_reached');
+    t.pack(t.A, ['spice'], 'spice');
+  });
   test('refuses the officer, oversize, unaffordable and out-of-phase crates', () => {
     const t = new Table();
     t.fails(t.A, { type: 'packCrate', items: ['tea'], declared: 'tea' }, 'wrong_phase');

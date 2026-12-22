@@ -118,9 +118,64 @@ describe('deals through the host', () => {
   });
 });
 
+describe('deals closing', () => {
+  it('gives an unanswered offer five seconds, shows them, and allows no new offers', () => {
+    const { h, ids } = Harness.people();
+    h.until('pack');
+    for (const id of ids) h.act(id, { type: 'packCrate', items: ['tea'], declared: 'tea' });
+    h.until('deals');
+    const officer = h.state.officerId;
+    const [a, b] = ids.filter((id) => id !== officer) as [string, string];
+    h.act(officer, { type: 'setReady', ready: true });
+    h.act(a, { type: 'offerDeal', to: officer, terms: bribe(a, 5) });
+    h.act(b, { type: 'setReady', ready: true });
+    h.act(a, { type: 'setReady', ready: true });
+    const { phaseEndsAt, serverNow } = h.last(b, 'view');
+    expect(phaseEndsAt! - serverNow).toBe(5_000);
+    expect(h.act(b, { type: 'offerDeal', to: officer, terms: bribe(b, 5) })?.code).toBe('wrong_phase');
+    h.clock.advance(4_500);
+    expect(h.phase).toBe('deals');
+    const d = h.view(officer).deals.at(-1)!;
+    expect(h.act(officer, { type: 'acceptDeal', dealId: d.id, version: d.version })).toBeNull();
+    h.clock.advance(600);
+    expect(h.phase).toBe('inspection');
+  });
+
+  it('refuses a Ready meant for an earlier phase', () => {
+    const { h, ids } = Harness.people();
+    h.until('pack');
+    const late = h.act(ids[1]!, { type: 'setReady', ready: true, during: { round: 1, phase: 'market' } });
+    expect(late?.code).toBe('wrong_phase');
+    expect(h.state.ready).toEqual([]);
+  });
+
+  it('slows down a flood of actions', () => {
+    const { h, ids } = Harness.people();
+    const results = Array.from({ length: 30 }, (_, i) => h.act(ids[0]!, { type: 'setReady', ready: i % 2 === 0 }));
+    expect(results.at(-1)?.code).toBe('limit_reached');
+    h.clock.advance(1_000);
+    expect(h.act(ids[0]!, { type: 'setReady', ready: false })).toBeNull();
+  });
+});
+
 describe('bots and offers', () => {
-  function withBots() {
-    for (let seed = 1; ; seed++) {
+  it('ready up at the same moment whether or not they were sent an offer', () => {
+    const readyAt = (seed: number, offers: number) => {
+      const { h, me, bot } = withBots(seed);
+      h.until('pack');
+      h.act(me, { type: 'packCrate', items: ['tea'], declared: 'tea' });
+      h.until('deals');
+      const start = h.clock.time;
+      for (let i = 0; i < offers; i++) h.act(me, { type: 'offerDeal', to: bot, terms: [{ kind: 'coinsNow', from: me, amount: 1 }] });
+      while (!h.state.ready.includes(bot)) h.clock.advance(50);
+      return h.clock.time - start;
+    };
+    for (let seed = 1; seed < 40; seed += 7) expect(readyAt(seed, 3)).toBe(readyAt(seed, 0));
+  });
+
+
+  function withBots(from = 1) {
+    for (let seed = from; ; seed++) {
       const h = new Harness({}, seed);
       const me = h.enter('Me');
       h.say(me, { type: 'addBot' });

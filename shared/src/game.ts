@@ -33,6 +33,10 @@ export interface GameState {
   opened: PlayerId[];
   ready: PlayerId[];
   deals: Deal[];
+  /** Offers and counters made this round, per player. */
+  offersMade: Record<PlayerId, number>;
+  /** Times each merchant added contraband this round. */
+  contrabandBuys: Record<PlayerId, number>;
   log: LogEntry[];
   /** Net coins created by the bank, so tests can prove no coin appears or vanishes. */
   bankIssued: number;

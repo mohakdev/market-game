@@ -76,7 +76,7 @@ export function End({ view }: { view: GameView }) {
             </div>
           </div>
           {nothing && <p className="empty">{filter === 'lies' ? 'No lies here. Suspicious.' : 'Nothing matches this filter.'}</p>}
-          {shown.map((r) => r.entries.length > 0 && (
+          {shown.map((r) => (r.entries.length > 0 || (filter === 'all' && player === null && r.idle.length > 0)) && (
             <section key={r.round} className="round">
               <h3>Round {r.round}<span>Officer <PlayerTag id={r.officerId} /></span></h3>
               <div className="round-entries">

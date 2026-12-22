@@ -161,3 +161,25 @@ label.crate-row { cursor: pointer; }
 .narrow .centre { grid-row: 3; }
 .narrow .tabbar { grid-row: 4; }
 .prices td small { white-space: nowrap; }
+
+/* A phone on its side: tabs down the left, the main button down the right, everything else for the panel. */
+@media (max-height: 520px) and (min-width: 600px) and (max-width: 959px) {
+  .game.narrow { grid-template: auto auto minmax(0, 1fr) / 76px minmax(0, 1fr); }
+  .narrow .side { grid-area: 2 / 2; }
+  .narrow:not([data-phase='market'], [data-phase='reveal']) .side, .narrow:not([data-tab='port']) .side { display: none; }
+  .narrow .centre { grid-area: 3 / 2; flex-flow: row wrap; }
+  .narrow .centre > .offer-alert { flex: 1 0 100%; }
+  .narrow .panel { height: 100%; }
+  .narrow .action-bar { width: 176px; flex-flow: column; justify-content: flex-end; align-items: stretch; padding-right: max(10px, env(safe-area-inset-right)); }
+  .narrow .action-bar p, .narrow .action-bar.two p { flex: none; }
+  .narrow .action-bar button, .narrow .action-bar button.main { flex: none; }
+  .narrow .tabbar { grid-area: 2 / 1 / 4 / 2; grid-template: repeat(4, 1fr) / 1fr; border-top: 0; border-right: 1px solid var(--slate-line); }
+  .tabbar button { align-content: center; }
+  .tabbar button[aria-current] { box-shadow: inset 3px 0 var(--lantern); }
+  .packing { display: grid; grid-template-columns: 1.25fr 1fr; align-content: start; gap: 8px 14px; }
+  .packing > .sheet-who { grid-column: 1 / -1; }
+  .packing > .shelf, .packing > .slots { grid-column: 1; }
+  .packing > .declare { grid-area: 2 / 2; }
+  .packing > .crate-truth, .packing > .form-problem { grid-area: 3 / 2; }
+  .packing > .sums { grid-column: 1 / -1; }
+}

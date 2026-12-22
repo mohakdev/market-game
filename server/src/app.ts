@@ -1,6 +1,6 @@
 import { join } from 'node:path';
 import express from 'express';
-import { Server, ServerError, matchMaker } from '@colyseus/core';
+import { ErrorCode, Server, ServerError, matchMaker } from '@colyseus/core';
 import { WebSocketTransport } from '@colyseus/ws-transport';
 import { JOIN_ERRORS, JoinOptionsSchema } from '@black-market/shared';
 import { GatedServer, IP_HEADER, RateLimit } from './gate.ts';
@@ -18,6 +18,8 @@ export interface AppOptions extends RoomSettings {
   /** Per visitor address. Generous, because friends often share one. */
   roomsPerTenMinutes?: number;
   joinsPerMinute?: number;
+  /** Wrong room codes. Low, so codes cannot be guessed. */
+  wrongCodesPerMinute?: number;
 }
 
 export interface App {
@@ -27,7 +29,7 @@ export interface App {
 
 /** Runs the whole game server. One per process, because Colyseus matchmaking is global. */
 export async function startApp(options: AppOptions): Promise<App> {
-  const { port, trustedProxies = 0, roomsPerTenMinutes = 20, joinsPerMinute = 120, ...roomSettings } = options;
+  const { port, trustedProxies = 0, roomsPerTenMinutes = 20, joinsPerMinute = 120, wrongCodesPerMinute = 20, ...roomSettings } = options;
   const http = new GatedServer(trustedProxies);
   const server = new Server({
     transport: new WebSocketTransport({ server: http, maxPayload: MAX_MESSAGE_BYTES }),
@@ -37,7 +39,7 @@ export async function startApp(options: AppOptions): Promise<App> {
     express: addRoutes,
   });
   server.define('port', createRoomClass(roomSettings));
-  guardMatchmaking(new RateLimit(roomsPerTenMinutes, 600_000), new RateLimit(joinsPerMinute, 60_000));
+  guardMatchmaking(new RateLimit(roomsPerTenMinutes, 600_000), new RateLimit(joinsPerMinute, 60_000), new RateLimit(wrongCodesPerMinute, 60_000));
   await server.listen(port);
 
   const address = http.address();
@@ -51,20 +53,26 @@ type Invoke = typeof matchMaker.controller.invokeMethod;
 let invokeOriginal: Invoke | null = null;
 
 /** Only `create` and `joinById` exist, so nobody can wander into a stranger's room. */
-function guardMatchmaking(creating: RateLimit, joining: RateLimit) {
+function guardMatchmaking(creating: RateLimit, joining: RateLimit, wrong: RateLimit) {
   const { controller } = matchMaker;
   invokeOriginal ??= controller.invokeMethod.bind(controller) as Invoke;
   const original = invokeOriginal;
   controller.exposedMethods = ['create', 'joinById'];
   controller.invokeMethod = (async (method, target, clientOptions, auth) => {
     const visitor = auth?.headers.get(IP_HEADER) ?? 'unknown';
-    if (!(method === 'create' ? creating : joining).allow(visitor)) {
+    if (!(method === 'create' ? creating : joining).allow(visitor) || (method === 'joinById' && wrong.exceeded(visitor))) {
       throw new ServerError(429, 'Too many tries from your network. Wait a minute and try again.');
     }
     // Checked again in the room. Doing it here means a bad request never creates one.
     const parsed = JoinOptionsSchema.safeParse(clientOptions);
     if (!parsed.success) throw new ServerError(JOIN_ERRORS.badOptions, 'Enter a nickname of 1 to 16 characters.');
-    return original(method, method === 'joinById' ? target.toUpperCase() : target, parsed.data, auth);
+    if (method === 'create') return original(method, target, parsed.data, auth);
+    try {
+      return await original(method, target.toUpperCase(), parsed.data, auth);
+    } catch (error) {
+      if ((error as { code?: unknown }).code === ErrorCode.MATCHMAKE_INVALID_ROOM_ID) wrong.allow(visitor);
+      throw error;
+    }
   }) as Invoke;
 }
 

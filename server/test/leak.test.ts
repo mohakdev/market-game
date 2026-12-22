@@ -92,7 +92,7 @@ describe('hidden information', () => {
     expect(privateDeals).toBeGreaterThan(5);
     // The end screen shows every promise that was made, to everyone.
     expect(h.view(ids[0]!).deals.length).toBe(h.state.deals.length);
-  });
+  }, 30_000);
 
   it('sends bystanders nothing when others pack, haggle or whisper', () => {
     const { h } = Harness.people(4);

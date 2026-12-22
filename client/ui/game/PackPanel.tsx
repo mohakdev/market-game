@@ -53,11 +53,11 @@ function Packing({ pack }: { pack: Pack }) {
         ))}
       </fieldset>
       {pack.error
-        ? <p className="form-problem" role="alert">{pack.error} Your crate is back to how it was.</p>
+        ? <p className="form-problem" role="alert">{pack.error} Check your crate before you finish.</p>
         : <p className={`crate-truth ${sums.honest ? '' : 'lying'}`} role="status">
             {items.length === 0 ? 'Tap goods to pack them. Tap a slot to remove.'
               : sums.honest ? 'Honest crate. Everything matches what you declare.'
-              : `Not declared: ${goodsText(sums.undeclared)}.`}
+              : `This crate lies. Not declared: ${goodsText(sums.undeclared)}.`}
           </p>}
       <dl className="sums">
         <div><dt>Cost</dt><dd>{sums.cost}</dd></div>
