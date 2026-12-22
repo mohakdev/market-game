@@ -20,7 +20,8 @@
     "dev:server": "node --watch server/src/main.ts",
     "dev:client": "vite client",
     "build": "vite build client",
-    "start": "node server/src/main.ts"
+    "start": "node server/src/main.ts",
+    "e2e": "node e2e/play.ts"
   },
   "devDependencies": {
     "@types/express": "^5.0.6",

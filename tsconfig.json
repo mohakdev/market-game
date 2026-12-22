@@ -22,6 +22,7 @@
   "include": [
     "shared",
     "rules",
-    "server"
+    "server",
+    "e2e"
   ]
 }

@@ -35,7 +35,9 @@ export function App({ client, createScene }: { client: GameClient; createScene: 
     client, state, toast, hasScene, mountScene, setPickable, onPick, sound,
     act: async (action) => {
       const error = await client.act(action);
-      if (error) toast(error.message);
+      // A Ready that lands just after the phase changed needs no explanation.
+      const lateReady = action.type === 'setReady' && error?.code === 'wrong_phase';
+      if (error && !lateReady) toast(error.message);
       return !error;
     },
     setSound: (on) => { setSoundOn(on); write('localStorage', SOUND_KEY, on ? 'on' : 'off'); },

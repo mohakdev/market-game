@@ -81,3 +81,9 @@ export const LIMITS = {
   openDealsPerPair: 3,
   botTakeoverMs: 20_000,
 } as const;
+
+/** WebSocket close codes. The client must not rejoin by itself after any of these. */
+export const CLOSE_CODES = { replaced: 4101, removed: 4102, left: 4103, roomClosed: 4104 } as const;
+
+/** Arrives as `code` on a rejected join, with a message that can be shown to the player. */
+export const JOIN_ERRORS = { badOptions: 4201, started: 4202, full: 4203 } as const;

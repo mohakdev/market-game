@@ -60,9 +60,3 @@ export type ServerMessage =
   | { type: 'chat'; message: ChatMessage }
   | { type: 'chatHistory'; messages: ChatMessage[]; muted: PlayerId[] }
   | { type: 'notice'; message: string };
-
-/** WebSocket close codes. The client must not rejoin by itself after any of these. */
-export const CLOSE_CODES = { replaced: 4101, removed: 4102, left: 4103, roomClosed: 4104 } as const;
-
-/** Arrives as `code` on a rejected join, with a message that can be shown to the player. */
-export const JOIN_ERRORS = { badOptions: 4201, started: 4202, full: 4203 } as const;
