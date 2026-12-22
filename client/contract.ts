@@ -28,6 +28,10 @@ export interface ClientState {
 export interface GameClient {
   getState(): ClientState;
   subscribe(listener: () => void): () => void;
+  /**
+   * Both resolve once seated. On failure they reject with an Error whose message can be shown to the
+   * player, and `problem` is set. On load, a saved seat is reclaimed automatically ('connecting').
+   */
   createRoom(nickname: string): Promise<void>;
   joinRoom(code: string, nickname: string): Promise<void>;
   /** Resolves with null on success, or the server's reason for refusing. */
@@ -56,6 +60,11 @@ export interface SceneOptions {
   reducedMotion: boolean;
   /** Tapping a stall or crate in the scene. The UI decides what it means. */
   onPickPlayer?: (id: PlayerId) => void;
+  /**
+   * The lid of this crate has just popped, or its animation was skipped. Lets the UI hold back
+   * the contents until then. Fires once per opening; the UI must also have a timeout fallback.
+   */
+  onCrateRevealed?: (id: PlayerId) => void;
 }
 
 /**
@@ -63,7 +72,7 @@ export interface SceneOptions {
  * It works out what to animate by comparing each view (and its log) with the last one.
  */
 export interface PortScene {
-  /** Null shows an idle port, for the lobby. */
+  /** Null shows an idle port, for the lobby. Also send null between two games, so a rematch starts fresh. */
   update(view: GameView | null): void;
   /** Crates the officer may open right now get a highlight. */
   setPickable(ids: PlayerId[]): void;

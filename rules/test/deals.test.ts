@@ -166,10 +166,11 @@ describe('negotiation', () => {
     for (let i = 0; i < 3; i++) t.offer(t.A, t.O, [now(t.A, 1)]);
     t.fails(t.O, { type: 'offerDeal', to: t.A, terms: [now(t.A, 1)] }, 'limit_reached');
   });
-  test('an offer un-readies its recipient', () => {
+  test('an offer leaves readiness alone: it is public, so a change would reveal the offer', () => {
     const t = packed().do(packed().O, { type: 'setReady', ready: true });
+    const before = viewFor(t.state, t.B);
     t.offer(t.A, t.O, [now(t.A, 1)]);
-    expect(t.state.ready).toEqual([]);
+    expect(viewFor(t.state, t.B)).toEqual(before);
   });
 });
 

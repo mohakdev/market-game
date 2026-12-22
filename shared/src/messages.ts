@@ -28,6 +28,8 @@ export const ClientMessageSchema = z.discriminatedUnion('type', [
   z.strictObject({ type: z.literal('addBot') }),
   z.strictObject({ type: z.literal('removeSeat'), playerId: PlayerIdSchema }),
   z.strictObject({ type: z.literal('startGame') }),
+  /** Host only, once the game has finished: everyone goes back to the lobby with the same seats. */
+  z.strictObject({ type: z.literal('playAgain') }),
   z.strictObject({ type: z.literal('leave') }),
 ]);
 export type ClientMessage = z.infer<typeof ClientMessageSchema>;
@@ -58,3 +60,9 @@ export type ServerMessage =
   | { type: 'chat'; message: ChatMessage }
   | { type: 'chatHistory'; messages: ChatMessage[]; muted: PlayerId[] }
   | { type: 'notice'; message: string };
+
+/** WebSocket close codes. The client must not rejoin by itself after any of these. */
+export const CLOSE_CODES = { replaced: 4101, removed: 4102, left: 4103, roomClosed: 4104 } as const;
+
+/** Arrives as `code` on a rejected join, with a message that can be shown to the player. */
+export const JOIN_ERRORS = { badOptions: 4201, started: 4202, full: 4203 } as const;

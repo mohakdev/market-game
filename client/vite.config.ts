@@ -5,10 +5,5 @@ export default defineConfig({
   root: import.meta.dirname,
   plugins: [react()],
   build: { outDir: 'dist', emptyOutDir: true },
-  server: {
-    port: 5173,
-    host: true,
-    // The game server also answers matchmaking and WebSocket traffic under these paths.
-    proxy: { '/matchmake': 'http://localhost:2567', '/api': 'http://localhost:2567' },
-  },
+  server: { port: 5173, host: true },
 });

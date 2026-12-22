@@ -62,6 +62,12 @@ export const PHASE_SECONDS = {
   reveal: 15,
 } as const;
 
+/**
+ * Longest the client may take to play a crate opening. The UI reveals contents by then even if the
+ * scene never reports back, and the server holds an early phase end at least this long.
+ */
+export const CRATE_OPEN_MS = 3_500;
+
 export const LIMITS = {
   nicknameLength: 16,
   chatLength: 200,

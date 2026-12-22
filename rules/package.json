@@ -3,6 +3,11 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "exports": "./src/index.ts",
-  "dependencies": { "@black-market/shared": "0.1.0" }
+  "exports": {
+    ".": "./src/index.ts",
+    "./economy": "./src/economy.ts"
+  },
+  "dependencies": {
+    "@black-market/shared": "0.1.0"
+  }
 }

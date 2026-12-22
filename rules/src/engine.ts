@@ -172,11 +172,6 @@ function requireOwnSide(state: GameState, me: PlayerId, terms: Deal['terms']) {
   }
 }
 
-/** A new offer needs an answer, so its recipient is no longer ready. */
-const unready = (state: GameState, id: PlayerId) => {
-  state.ready = state.ready.filter((r) => r !== id);
-};
-
 /** Numbered per pair: a global counter would tell players how many deals others are making. */
 function dealId(state: GameState, a: PlayerId, b: PlayerId) {
   const between = state.deals.filter((d) => d.parties.includes(a) && d.parties.includes(b)).length;
@@ -198,7 +193,6 @@ function offerDeal(state: GameState, me: PlayerId, { to, terms }: Extract<GameAc
     terms, status: 'open', outcomes: terms.map(() => null),
   };
   state.deals.push(deal);
-  unready(state, to);
   record(state, parties, { type: 'dealOffered', dealId: deal.id, by: me, to, terms, version: 1 });
 }
 
@@ -214,7 +208,6 @@ function counterDeal(state: GameState, me: PlayerId, action: Extract<GameAction,
   deal.offeredBy = me;
   deal.terms = action.terms;
   deal.outcomes = action.terms.map(() => null);
-  unready(state, to);
   record(state, deal.parties, {
     type: 'dealOffered', dealId: deal.id, by: me, to, terms: action.terms, version: deal.version,
   });
