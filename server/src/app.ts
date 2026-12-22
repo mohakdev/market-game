@@ -15,6 +15,8 @@ export interface AppOptions extends RoomSettings {
   port: number;
   /** How many proxies in front of the server add to X-Forwarded-For. 0 ignores the header. */
   trustedProxies?: number;
+  /** A header the host always sets to the visitor's address. Used instead of counting proxies. */
+  visitorHeader?: string | null;
   /** Per visitor address. Generous, because friends often share one. */
   roomsPerTenMinutes?: number;
   joinsPerMinute?: number;
@@ -29,8 +31,8 @@ export interface App {
 
 /** Runs the whole game server. One per process, because Colyseus matchmaking is global. */
 export async function startApp(options: AppOptions): Promise<App> {
-  const { port, trustedProxies = 0, roomsPerTenMinutes = 20, joinsPerMinute = 120, wrongCodesPerMinute = 20, ...roomSettings } = options;
-  const http = new GatedServer(trustedProxies);
+  const { port, trustedProxies = 0, visitorHeader = null, roomsPerTenMinutes = 20, joinsPerMinute = 120, wrongCodesPerMinute = 20, ...roomSettings } = options;
+  const http = new GatedServer(trustedProxies, visitorHeader);
   const server = new Server({
     transport: new WebSocketTransport({ server: http, maxPayload: MAX_MESSAGE_BYTES }),
     greet: false,
@@ -58,6 +60,8 @@ function guardMatchmaking(creating: RateLimit, joining: RateLimit, wrong: RateLi
   invokeOriginal ??= controller.invokeMethod.bind(controller) as Invoke;
   const original = invokeOriginal;
   controller.exposedMethods = ['create', 'joinById'];
+  // Colyseus's own statuses clash with Cloudflare's, which then replaces the reply with its error page.
+  controller.standardHttpStatus = true;
   controller.invokeMethod = (async (method, target, clientOptions, auth) => {
     const visitor = auth?.headers.get(IP_HEADER) ?? 'unknown';
     if (!(method === 'create' ? creating : joining).allow(visitor) || (method === 'joinById' && wrong.exceeded(visitor))) {

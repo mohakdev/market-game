@@ -33,6 +33,7 @@ With the dev client running, `/ui/dev/` shows every screen on demand and `/scene
 |---|---|---|
 | `PORT` | 2567 | Port to listen on |
 | `TRUST_PROXY` | off | Number of proxies in front of the server. Set to `1` on most hosts, or all visitors share one rate limit |
+| `VISITOR_IP_HEADER` | off | Header your host always sets to the visitor's address. Use `cf-connecting-ip` on Render, which sits behind Cloudflare. Takes priority over `TRUST_PROXY` |
 | `TIME_SCALE` | 1 | Speeds up timers for testing. `0.2` is five times faster |
 | `ROOM_LIMIT` | 20 | New rooms per visitor address every ten minutes |
 
@@ -54,7 +55,7 @@ docker run -p 2567:2567 black-market
 On a host that builds from a Git repository:
 
 1. Push this repository and create a **web service** from it, using the Dockerfile.
-2. Set `TRUST_PROXY=1`. Most hosts set `PORT` themselves.
+2. On Render, set `VISITOR_IP_HEADER=cf-connecting-ip`. On other hosts, set `TRUST_PROXY=1`. Most hosts set `PORT` themselves.
 3. Set the health check path to `/api/health`.
 4. Set the number of instances to 1.
 5. Open the public address, create a room, and join it from a phone on mobile data.

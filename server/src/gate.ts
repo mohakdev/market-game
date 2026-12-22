@@ -1,6 +1,6 @@
 import { Server as HttpServer } from 'node:http';
 import type { IncomingMessage, ServerResponse } from 'node:http';
-import { isIPv6 } from 'node:net';
+import { isIP, isIPv6 } from 'node:net';
 import type { Duplex } from 'node:stream';
 import { CODE_LENGTH, CODE_LETTERS } from './text.ts';
 
@@ -66,10 +66,13 @@ export function visitorIp(remote: string | undefined, forwarded: string | undefi
  */
 export class GatedServer extends HttpServer {
   private trustedProxies: number;
+  private visitorHeader: string | null;
   private sockets: RateLimit;
 
-  constructor(trustedProxies: number, socketsPerMinute = 300) {
+  /** `visitorHeader` is one the host always sets itself, such as Cloudflare's cf-connecting-ip. It wins over the proxy count. */
+  constructor(trustedProxies: number, visitorHeader: string | null = null, socketsPerMinute = 300) {
     super();
+    this.visitorHeader = visitorHeader?.toLowerCase() ?? null;
     this.trustedProxies = trustedProxies;
     this.sockets = new RateLimit(socketsPerMinute, 60_000);
   }
@@ -89,6 +92,8 @@ export class GatedServer extends HttpServer {
   }
 
   private visitor(req: IncomingMessage): string {
+    const named = this.visitorHeader && req.headers[this.visitorHeader];
+    if (typeof named === 'string' && isIP(named)) return visitorKey(named);
     const forwarded = req.headers['x-forwarded-for'];
     return visitorIp(req.socket.remoteAddress, Array.isArray(forwarded) ? forwarded.join(',') : forwarded, this.trustedProxies);
   }
