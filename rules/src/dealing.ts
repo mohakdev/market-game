@@ -1,8 +1,8 @@
 import { LIMITS } from '@black-market/shared';
 import type {
-  ActionError, BindingTerm, Deal, DealTerm, GameState, HandshakeTerm, PlayerId,
+  ActionError, BindingTerm, Deal, DealTerm, DealView, GameState, HandshakeTerm, PlayerId,
 } from '@black-market/shared';
-import { isContraband, isHonest } from './economy.ts';
+import { inspectionsAllowed, isContraband, isHonest } from './economy.ts';
 
 export const otherParty = (deal: Pick<Deal, 'parties'>, id: PlayerId): PlayerId =>
   deal.parties[0] === id ? deal.parties[1] : deal.parties[0];
@@ -23,12 +23,39 @@ export const acceptedThisRound = (state: GameState) =>
 export const promisedShare = (state: GameState, from: PlayerId) =>
   acceptedThisRound(state).reduce((sum, d) => sum + shareIn(d.terms, from), 0);
 
+/** A promise that costs the officer all their coins if they break it. */
+export const isInspectionPromise = (t: DealTerm) =>
+  t.kind === 'handshake' && (t.promise.type === 'willInspect' || t.promise.type === 'wontInspect');
+
+/** Crates the officer has promised to open, and to leave shut. Works on a state or a view. */
+export function inspectionPromises(
+  { deals, round }: { deals: readonly (Deal | DealView)[]; round: number },
+  extra: readonly DealTerm[] = [],
+) {
+  const open = new Set<PlayerId>(), leave = new Set<PlayerId>();
+  const agreed = deals.filter((d) => d.round === round && d.status === 'accepted').flatMap((d) => d.terms);
+  for (const t of [...agreed, ...extra]) {
+    if (t.kind !== 'handshake') continue;
+    if (t.promise.type === 'willInspect') open.add(t.promise.crateOf);
+    if (t.promise.type === 'wontInspect') leave.add(t.promise.crateOf);
+  }
+  return { open, leave };
+}
+
+/** Breaking one costs everything, so nobody may be held to promises that cannot all be kept. */
+export function canKeepPromises(state: GameState, id: PlayerId, terms: readonly DealTerm[]): boolean {
+  if (id !== state.officerId || !terms.some(isInspectionPromise)) return true;
+  const { open, leave } = inspectionPromises(state, terms);
+  return open.size <= inspectionsAllowed(state) && ![...open].some((crate) => leave.has(crate));
+}
+
 /** Can this player meet their own side of these terms right now? */
 export function canHonour(state: GameState, id: PlayerId, terms: readonly DealTerm[]): boolean {
   const player = state.players.find((p) => p.id === id)!;
   return (
     coinsNeeded(terms, id) <= player.coins &&
-    promisedShare(state, id) + shareIn(terms, id) <= 100
+    promisedShare(state, id) + shareIn(terms, id) <= 100 &&
+    canKeepPromises(state, id, terms)
   );
 }
 

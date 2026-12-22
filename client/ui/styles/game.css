@@ -27,12 +27,19 @@
 .player-name { font-weight: 700; }
 .player-crate { font-size: .875rem; color: var(--moon-soft); display: flex; gap: 4px; align-items: center; }
 .player-status { font-size: .8125rem; color: var(--moon-soft); text-align: right; max-width: 84px; }
+.word-broken { display: flex; gap: 8px; align-items: center; color: #7a1420; }
+.word-broken .icon { flex: none; }
+.player-side { flex: none; display: grid; justify-items: end; }
+.narrow .player-side { display: contents; }
+.player-coins { font-size: .8125rem; color: var(--moon-soft); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.player-coins b { color: var(--moon); }
 .player.officer { box-shadow: inset 4px 0 var(--lantern); }
 
 .narrow .players { grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); padding: 0 4px; border-bottom: 1px solid var(--slate-line); }
 .narrow .player { flex-direction: column; gap: 1px; padding: 6px 1px 4px; min-height: 62px; justify-content: start; text-align: center; }
 .narrow .player.officer { box-shadow: inset 0 -4px var(--lantern); }
 .narrow .player-crate, .narrow .player-status { display: none; }
+.narrow .player-coins { font-size: .75rem; line-height: 1.1; }
 .narrow .player-text { width: 100%; flex: none; }
 .narrow .player-name { font-size: .8125rem; line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .player-short { font-size: .75rem; line-height: 1.1; color: var(--moon-soft); }

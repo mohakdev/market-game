@@ -45,9 +45,24 @@ describe('hidden information', () => {
     for (const viewer of [t.O, t.B]) {
       const view = viewFor(t.state, viewer);
       const a = view.players.find((p) => p.id === t.A)!;
-      expect(a.coins).toBeNull();
       expect(a.crate).toEqual({ count: 2, declared: 'tea', opened: false, items: null });
       expect(view.log.some((e) => e.type === 'crateTruth' || (e.type === 'goodsSold' && e.merchantId === t.A))).toBe(false);
+    }
+  });
+  test('coins are public, but stand still while they would give a crate or a bribe away', () => {
+    const t = new Table(5);
+    const seen = (viewer: string, id: string) => viewFor(t.state, viewer).players.find((p) => p.id === id)!.coins;
+    expect(seen(t.B, t.O)).toBe(60);
+    expect(seen(t.B, t.A)).toBe(50);
+    t.to('pack').pack(t.A, ['relics', 'relics'], 'tea').to('deals');
+    t.offer(t.A, t.O, [{ kind: 'coinsNow', from: t.A, amount: 5 }]).accept(t.O).to('inspection');
+    expect(seen(t.A, t.A)).toBe(t.coins(t.A));
+    expect(t.coins(t.A)).toBeLessThan(50);
+    expect(seen(t.B, t.A)).toBe(50);
+    expect(seen(t.B, t.O)).toBe(60);
+    for (const phase of ['reveal', 'market'] as const) {
+      t.to(phase);
+      for (const p of t.state.players) expect(seen(t.B, p.id)).toBe(p.coins);
     }
   });
   test('log numbering has no gaps that would count hidden events', () => {
@@ -62,7 +77,7 @@ describe('hidden information', () => {
   test('everything is revealed at the end', () => {
     const t = play({ items: ['gems', 'gems'], bribe: 5, extraDeals: 0 }, 'finished');
     const view = viewFor(t.state, t.C);
-    expect(view.players.every((p) => p.coins !== null)).toBe(true);
+    expect(view.players.map((p) => p.coins)).toEqual(t.state.players.map((p) => p.coins));
     expect(view.deals).toHaveLength(2);
     expect(view.log).toHaveLength(t.state.log.length);
     expect(view.winners).not.toBeNull();

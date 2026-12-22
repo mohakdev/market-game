@@ -7,7 +7,7 @@ import { channelOf, unreadCounts, waitToSend } from './chat.ts';
 import { bribeStarter, isStale } from './draft.ts';
 import { goodsText, whoFrom } from './names.ts';
 import { PackSync } from './packSync.ts';
-import { crateSums, dealStakes, meIn, previousPrices, promisesToJudge, roundLedger, waitingFor } from './round.ts';
+import { crateSums, dealStakes, fullCrateKey, meIn, previousPrices, promiseWarning, promisesToJudge, roundLedger, waitingFor } from './round.ts';
 import { commitment, commitmentText, describeOutcome, describeTerm, termsProblem } from './sentences.ts';
 import { buildTimeline, matches } from './timeline.ts';
 
@@ -85,15 +85,43 @@ function playOut() {
   const staleAfter = isStale(viewFor(g, officer), draft);
   g = advancePhase(g);
   const stakes = dealStakes(viewFor(g, officer), cheat);
+  const warnings = [null, cheat].map((id) => promiseWarning(viewFor(g, officer), id, (x) => x));
   act(officer, { type: 'inspectCrate', crateOf: cheat });
   g = advancePhase(g);
   const reveal = g;
   while (g.phase !== 'finished') g = advancePhase(g);
-  return { reveal, end: g, officer, cheat, other, staleBefore, staleAfter, stakes };
+  return { reveal, end: g, officer, cheat, other, staleBefore, staleAfter, stakes, warnings };
 }
 
+describe('full crates', () => {
+  let game: GameState;
+  const tea = (n: number): Crate => ({ items: Array(n).fill('tea'), declared: 'tea' });
+  beforeEach(() => {
+    game = advancePhase(createGame({ players: ['a', 'b', 'c'].map((id) => ({ id, name: id })), seed: 1 }));
+  });
+  const merchant = () => game.players.find((p) => p.id !== game.officerId)!.id;
+
+  it('can be readied only by a merchant with every slot filled', () => {
+    const view = viewFor(game, merchant());
+    expect(fullCrateKey(view, tea(4), null)).toBeNull();
+    expect(fullCrateKey(view, tea(5), null)).not.toBeNull();
+    expect(fullCrateKey(view, tea(5), 'Sold out')).toBeNull();
+    expect(fullCrateKey(viewFor(game, game.officerId), tea(5), null)).toBeNull();
+    expect(fullCrateKey(viewFor(advancePhase(game), merchant()), tea(5), null)).toBeNull();
+  });
+
+  it('counts a new declaration as a change, and stops once ready', () => {
+    const me = merchant();
+    const view = viewFor(game, me);
+    expect(fullCrateKey(view, { ...tea(5), declared: 'cloth' }, null)).not.toBe(fullCrateKey(view, tea(5), null));
+    const result = applyAction(game, me, { type: 'setReady', ready: true });
+    if (!result.ok) throw new Error(result.error.message);
+    expect(fullCrateKey(viewFor(result.state, me), tea(5), null)).toBeNull();
+  });
+});
+
 describe('a finished round', () => {
-  const { reveal, end, officer, cheat, other, staleBefore, staleAfter, stakes } = playOut();
+  const { reveal, end, officer, cheat, other, staleBefore, staleAfter, stakes, warnings } = playOut();
   it('ledger equals the real change in coins', () => {
     for (const id of [officer, cheat, other]) {
       const view = viewFor(reveal, id);
@@ -104,6 +132,12 @@ describe('a finished round', () => {
   it('spots a stale counter and the officer’s stakes', () => {
     expect([staleBefore, staleAfter]).toEqual([false, true]);
     expect(stakes).toEqual({ opened: 0, shut: 10 });
+  });
+  it('warns the officer before they break their word, and shows what it cost', () => {
+    expect(warnings).toEqual([null, `You promised not to open ${cheat}'s crate. If you do, you lose all your coins.`]);
+    const view = viewFor(reveal, officer);
+    expect(meIn(view).coins).toBe(0);
+    expect(roundLedger(view, (x) => x).at(-1)).toEqual({ label: 'Broke your word: all coins to the port', amount: -73 });
   });
   it('asks only the promised player to judge', () => {
     expect(promisesToJudge(viewFor(reveal, cheat))).toHaveLength(1);

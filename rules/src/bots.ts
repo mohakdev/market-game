@@ -1,5 +1,6 @@
 import { LEGAL_GOODS } from '@black-market/shared';
 import type { DealTerm, DealView, GameAction, GameView, Good, LegalGood, PlayerId } from '@black-market/shared';
+import { inspectionPromises } from './dealing.ts';
 import { crateCost, isHonest, saleValue } from './economy.ts';
 import type { Rng } from './rng.ts';
 
@@ -55,7 +56,7 @@ export function packOptions(view: GameView, style: BotStyle, rng: Rng): Pack[] {
   const legal = bestLegal(view);
   // Honest-looking declarations vary a little so they carry less information.
   const cover = rng() < 0.8 ? legal : pick(LEGAL_GOODS, rng);
-  const coins = me(view).coins ?? 0;
+  const coins = me(view).coins;
   const most =
     style.merchant === 'honest' ? 0
     : style.merchant === 'mixed' ? 1 + Math.floor(rng() * 3)
@@ -100,7 +101,7 @@ export function bribeOffer(view: GameView, style: BotStyle, rng: Rng): GameActio
   const wanted = Math.max(1, Math.round(upside * (0.35 + rng() * 0.35)));
   // A token bribe only advertises guilt, so a small-time smuggler keeps quiet and hopes.
   if (wanted < SMALLEST_USEFUL_BRIBE) return null;
-  const coins = Math.min(wanted, me(view).coins ?? 0);
+  const coins = Math.min(wanted, me(view).coins);
   const terms: DealTerm[] = [];
   if (coins > 0) {
     terms.push({ kind: 'coinsIf', from: view.you, amount: coins, crateOf: view.you, condition: 'notInspected' });
@@ -114,7 +115,7 @@ export function bribeOffer(view: GameView, style: BotStyle, rng: Rng): GameActio
   return { type: 'offerDeal', to: view.officerId, terms };
 }
 
-/** Rough worth to this bot of accepting an offer, in coins. Handshakes count for nothing. */
+/** Rough worth to this bot of accepting an offer, in coins. Handshakes count for nothing, except the officer's own promises. */
 export function dealWorth(view: GameView, deal: Pick<DealView, 'terms'>): number {
   const allowed = view.inspectionsAllowed;
   const crates = view.players.filter((p) => p.crate).length || 1;
@@ -135,6 +136,13 @@ export function dealWorth(view: GameView, deal: Pick<DealView, 'terms'>): number
       // Its own sales are priced as if the crate were rich, whatever is inside. Haggling must not reveal it.
       const items = Array(count).fill(term.from === view.you ? 'gems' : seller.crate?.declared);
       value = (saleValue(view.balance, view.pricePct, items) * term.percent) / 100;
+    }
+    if (term.kind === 'handshake' && isOfficer(view) && 'crateOf' in term.promise) {
+      // It will keep its word, so its word has a price: about what opening a shady crate, or an honest one, is worth.
+      const { type, crateOf } = term.promise;
+      const count = view.players.find((p) => p.id === crateOf)?.crate?.count ?? 0;
+      if (type === 'wontInspect') value = ((SMALLEST_USEFUL_BRIBE - 1) * count) / view.balance.crateSize;
+      if (type === 'willInspect') value = count * view.balance.officer.honestPayoutPerItem;
     }
     return sum + (term.from === view.you ? -value : value);
   }, 0);
@@ -179,13 +187,19 @@ const offeredBribe = (view: GameView, merchant: PlayerId) =>
 
 /** The next crate to open, or null to stop. Call again after each opening. */
 export function chooseInspection(view: GameView, style: BotStyle, rng: Rng): PlayerId | null {
-  if (!isOfficer(view) || style.officer === 'lax') return null;
+  if (!isOfficer(view)) return null;
   const opened = view.players.filter((p) => p.crate?.opened).length;
   if (opened >= view.inspectionsAllowed) return null;
 
+  // Breaking a promise costs everything, so keep those first.
+  const { open, leave } = inspectionPromises(view);
+  const owed = view.players.find((p) => open.has(p.id) && p.crate && !p.crate.opened);
+  if (owed) return owed.id;
+  if (style.officer === 'lax') return null;
+
   const { balance } = view;
   const candidates = view.players
-    .filter((p) => p.crate && !p.crate.opened)
+    .filter((p) => p.crate && !p.crate.opened && !leave.has(p.id))
     .map((p) => {
       const count = p.crate!.count;
       // Nobody bribes to protect an honest crate, so an offer is itself a clue.

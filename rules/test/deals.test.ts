@@ -185,7 +185,7 @@ describe('negotiation', () => {
 });
 
 describe('handshakes', () => {
-  test('are never enforced, but are judged', () => {
+  test('do not stop anyone, but are judged', () => {
     const t = packed();
     t.offer(t.O, t.A, [
       { kind: 'handshake', from: t.O, promise: { type: 'wontInspect', crateOf: t.A } },
@@ -200,6 +200,62 @@ describe('handshakes', () => {
     t.fails(t.O, { type: 'judgePromise', dealId: d.id, termIndex: 0, kept: true }, 'invalid');
     t.do(t.O, { type: 'judgePromise', dealId: d.id, termIndex: 2, kept: false });
     t.fails(t.O, { type: 'judgePromise', dealId: d.id, termIndex: 2, kept: true }, 'invalid');
+  });
+  const officerPromise = (t: Table, type: 'willInspect' | 'wontInspect', crateOf: string): DealTerm =>
+    ({ kind: 'handshake', from: t.O, promise: { type, crateOf } });
+  const fallen = (t: Table) => t.state.log.filter((e) => e.type === 'wordBroken');
+
+  test('opening a crate the officer promised to leave costs them everything, and the port keeps it', () => {
+    const t = packed();
+    t.offer(t.A, t.O, [now(t.A, 10), officerPromise(t, 'wontInspect', t.A)]).accept(t.O).to('inspection');
+    const [a, b] = [t.coins(t.A), t.coins(t.B)];
+    t.do(t.O, { type: 'inspectCrate', crateOf: t.A }).next();
+    expect(t.coins(t.O)).toBe(0);
+    // 60 to start, a 10 coin bribe and a 12 coin fine: this round's income goes too.
+    expect(fallen(t)).toMatchObject([{ playerId: t.O, lost: 82, visibleTo: 'all' }]);
+    expect(t.coins(t.A)).toBe(a - 12);
+    expect(t.coins(t.B)).toBe(b + 8);
+    expect(viewFor(t.state, t.B).players.find((p) => p.id === t.O)!.coins).toBe(0);
+    checkInvariants(t.state);
+  });
+  test('so does leaving shut a crate they promised to open', () => {
+    const t = packed();
+    t.offer(t.B, t.O, [now(t.B, 5), officerPromise(t, 'willInspect', t.A)]).accept(t.O).to('reveal');
+    expect(t.coins(t.O)).toBe(0);
+    expect(fallen(t)).toMatchObject([{ playerId: t.O, lost: 65 }]);
+    checkInvariants(t.state);
+  });
+  test('a kept word, a false tip and a broken written promise cost nothing', () => {
+    const t = packed();
+    t.offer(t.A, t.O, [
+      officerPromise(t, 'wontInspect', t.A), officerPromise(t, 'willInspect', t.B),
+      { kind: 'handshake', from: t.A, promise: { type: 'crateHonest', crateOf: t.A } },
+      { kind: 'handshake', from: t.A, promise: { type: 'freeText', text: 'x' } },
+    ]).accept(t.O).to('inspection').do(t.O, { type: 'inspectCrate', crateOf: t.B }).next();
+    const before = t.state.players.map((p) => p.coins);
+    t.do(t.O, { type: 'judgePromise', dealId: t.lastDeal().id, termIndex: 3, kept: false });
+    expect(t.lastDeal().outcomes.map((o) => o!.result)).toEqual(['kept', 'kept', 'broken', 'broken']);
+    expect(t.state.players.map((p) => p.coins)).toEqual(before);
+    expect(fallen(t)).toEqual([]);
+  });
+  test('an officer cannot make promises that are impossible to keep together', () => {
+    const t = packed();
+    const offer = (terms: DealTerm[]) => ({ type: 'offerDeal' as const, to: t.A, terms });
+    t.fails(t.O, offer([officerPromise(t, 'wontInspect', t.A), officerPromise(t, 'willInspect', t.A)]), 'invalid');
+    // Three crates, so two inspections.
+    t.fails(t.O, offer([t.A, t.B, t.C].map((id) => officerPromise(t, 'willInspect', id))), 'invalid');
+    t.offer(t.A, t.O, [now(t.A, 1), officerPromise(t, 'wontInspect', t.A)]).accept(t.O);
+    t.offer(t.B, t.O, [now(t.B, 1), officerPromise(t, 'willInspect', t.A)]);
+    t.fails(t.O, { type: 'acceptDeal', dealId: t.lastDeal().id, version: 1 }, 'invalid');
+  });
+  test('an officer’s offer lapses once another deal makes it impossible', () => {
+    const t = packed();
+    t.offer(t.O, t.B, [officerPromise(t, 'willInspect', t.A)]);
+    const open = t.lastDeal();
+    t.offer(t.A, t.O, [now(t.A, 1), officerPromise(t, 'wontInspect', t.A)]).accept(t.O);
+    t.accept(t.B, open);
+    expect(t.state.deals[0]!.status).toBe('lapsed');
+    expect(viewFor(t.state, t.B).deals[0]!.status).toBe('unavailable');
   });
   test('a tip about an unopened crate is not confirmed until the game ends', () => {
     const t = packed();

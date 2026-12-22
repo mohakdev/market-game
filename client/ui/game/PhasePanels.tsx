@@ -4,9 +4,9 @@ import { useWide } from '../hooks.ts';
 import { JudgePromises } from '../deals/Judge.tsx';
 import { GOOD_NAMES, coinsText, goodsText, itemsText } from '../logic/names.ts';
 import {
-  crateSums, dealStakes, dealsAbout, isOfficer, meIn, publicRecord, recordText, roundLedger,
+  crateSums, dealStakes, dealsAbout, isOfficer, meIn, publicRecord, recordText, roundLedger, wordBroken,
 } from '../logic/round.ts';
-import { describeTerm, isEnforced, isTip } from '../logic/sentences.ts';
+import { describeTerm, kindOf, isTip } from '../logic/sentences.ts';
 import { Icon } from '../parts/icons.tsx';
 import { GoodsRow, PlayerTag, PrivateSheet, PublicSheet, Stamp } from '../parts/parts.tsx';
 import { Prices } from './Prices.tsx';
@@ -139,7 +139,7 @@ function CrateDeals({ id }: { id: PlayerId }) {
         {deals.flatMap((d) => d.terms.filter((t) =>
           (t.kind === 'coinsIf' && t.crateOf === id) || (t.kind === 'salesShare' && t.from === id) ||
           (t.kind === 'handshake' && 'crateOf' in t.promise && t.promise.crateOf === id))
-          .map((t, i) => <li key={d.id + i}><Icon name={isEnforced(t) ? 'seal' : 'hand'} size={16} /><span>{describeTerm(who, t, d.parties)}{!isEnforced(t) && (isTip(t) ? ' (may be false)' : ' (not enforced)')}</span></li>))}
+          .map((t, i) => <li key={d.id + i}><Icon name={kindOf(t) === 'enforced' ? 'seal' : 'hand'} size={16} /><span>{describeTerm(who, t, d.parties)}{kindOf(t) !== 'enforced' && (isTip(t) ? ' (may be false)' : ' Break this and you lose all your coins.')}</span></li>))}
       </ul>
       {(opened !== 0 || shut !== 0) && <p><b>Leave it shut: {pays(shut)}. Open it: {pays(opened)}.</b></p>}
     </div>
@@ -156,6 +156,7 @@ export function RevealPanel() {
   const inspected = view.players.filter((p) => p.crate?.opened);
   const shut = view.players.filter((p) => p.crate && !p.crate.opened);
   const signed = (n: number) => (n > 0 ? `+${n}` : n < 0 ? `−${-n}` : '0');
+  const broken = wordBroken(view);
   const seized = mine?.items?.filter((g) => g !== mine.declared) ?? [];
   const headline =
     isOfficer(view) ? `You opened ${inspected.length} of ${inspected.length + shut.length} crates`
@@ -177,6 +178,7 @@ export function RevealPanel() {
       {state.you && <JudgePromises view={view} who={who} />}
       <PublicSheet>
         <h2>At the gate</h2>
+        {broken && <p className="word-broken"><Icon name="hand" size={18} /><b>{broken.playerId === view.you ? 'You' : who.name(broken.playerId)} broke a promise about opening a crate{broken.lost > 0 ? ` and lost all ${coinsText(broken.lost)} to the port.` : ', but had no coins left to lose.'}</b></p>}
         <ul className="crate-list">
           {inspected.map((p) => (
             <li key={p.id} className="opened">

@@ -62,6 +62,9 @@ export const PHASE_SECONDS = {
   reveal: 15,
 } as const;
 
+/** A merchant with a full crate is marked ready this long after their last change to it. */
+export const AUTO_READY_MS = 3_000;
+
 /**
  * Longest the client may take to play a crate opening. The UI reveals contents by then even if the
  * scene never reports back, and the server holds an early phase end at least this long.

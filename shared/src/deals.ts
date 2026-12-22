@@ -24,7 +24,10 @@ export const BindingTermSchema = z.discriminatedUnion('kind', [
 ]);
 export type BindingTerm = z.infer<typeof BindingTermSchema>;
 
-/** NOT enforced. Everything except free text is judged automatically. */
+/**
+ * NOT enforced. Everything except free text is judged automatically.
+ * An officer who breaks a promise about opening a crate loses all their coins to the port.
+ */
 export const HandshakeSchema = z.discriminatedUnion('type', [
   z.strictObject({ type: z.literal('willInspect'), crateOf: PlayerIdSchema }),
   z.strictObject({ type: z.literal('wontInspect'), crateOf: PlayerIdSchema }),

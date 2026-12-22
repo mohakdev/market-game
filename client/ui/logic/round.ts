@@ -1,5 +1,6 @@
 import { GOODS } from '@black-market/shared';
-import type { Balance, DealView, GameView, Good, LegalGood, PlayerId } from '@black-market/shared';
+import type { Balance, Crate, DealView, GameView, Good, LegalGood, PlayerId } from '@black-market/shared';
+import { inspectionPromises } from '@black-market/rules/dealing';
 import { crateCost, fineFor, isContraband, isHonest, saleValue } from '@black-market/rules/economy';
 import { otherOf } from './sentences.ts';
 
@@ -14,6 +15,15 @@ export function waitingFor(view: GameView): PlayerId[] {
     : view.phase === 'inspection' ? view.players.filter((p) => p.id === view.officerId)
     : view.players;
   return needed.filter((p) => !p.ready).map((p) => p.id);
+}
+
+export const crateKey = (round: number, crate: Crate) => `${round}:${crate.declared}:${crate.items.join()}`;
+
+/** Names the full crate you could be marked ready with, or null while there is still something to do. */
+export function fullCrateKey(view: GameView, crate: Crate, error: string | null): string | null {
+  if (view.phase !== 'pack' || isOfficer(view) || meIn(view).ready || error) return null;
+  if (crate.items.length < view.balance.crateSize) return null;
+  return crateKey(view.round, crate);
 }
 
 /** One good's price in coins, e.g. 14.4 */
@@ -93,6 +103,22 @@ export function dealStakes(view: GameView, crateOf: PlayerId) {
   return { opened, shut };
 }
 
+/** What opening `selected`, or stopping now, would do to the officer's promises. Null if nothing is at risk. */
+export function promiseWarning(view: GameView, selected: PlayerId | null, name: (id: PlayerId) => string): string | null {
+  if (view.phase !== 'inspection' || !isOfficer(view)) return null;
+  const { open, leave } = inspectionPromises(view);
+  if (selected && leave.has(selected)) {
+    return `You promised not to open ${name(selected)}'s crate. If you do, you lose all your coins.`;
+  }
+  const owed = view.players.filter((p) => open.has(p.id) && !p.crate?.opened && p.id !== selected).map((p) => `${name(p.id)}'s`);
+  if (owed.length === 0) return null;
+  return `You promised to open ${owed.join(' and ')} ${owed.length === 1 ? 'crate' : 'crates'}. If you don't, you lose all your coins.`;
+}
+
+/** The officer who broke their word this round, if one did. */
+export const wordBroken = (view: GameView) =>
+  view.log.flatMap((e) => (e.type === 'wordBroken' && e.round === view.round ? [e] : []))[0] ?? null;
+
 export interface LedgerLine { label: string; amount: number }
 
 /** Every coin that moved for you in a round. */
@@ -123,6 +149,8 @@ export function roundLedger(view: GameView, name: (id: PlayerId) => string): Led
     });
     if (net !== 0) lines.push({ label: `Deal with ${name(otherOf(d.parties, you))}`, amount: net });
   }
+  const broken = wordBroken(view);
+  if (broken?.playerId === you && broken.lost > 0) lines.push({ label: 'Broke your word: all coins to the port', amount: -broken.lost });
   return lines;
 }
 

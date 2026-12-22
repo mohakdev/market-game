@@ -5,6 +5,7 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
+    "./dealing": "./src/dealing.ts",
     "./economy": "./src/economy.ts"
   },
   "dependencies": {

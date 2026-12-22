@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { AUTO_READY_MS } from '@black-market/shared';
 import type { GameView, PlayerId } from '@black-market/shared';
 import { Chat } from '../chat/Chat.tsx';
 import { useUnread } from '../chat/useUnread.ts';
@@ -11,11 +12,11 @@ import { PlayerDialog, Players } from '../game/Players.tsx';
 import { Prices } from '../game/Prices.tsx';
 import { PHASE_NAMES, TopBar } from '../game/TopBar.tsx';
 import { usePack } from '../game/usePack.ts';
-import { useLatest, useVisibleViewport, useWide } from '../hooks.ts';
+import { useLatest, useSecondsLeft, useVisibleViewport, useWide } from '../hooks.ts';
 import { isStale } from '../logic/draft.ts';
 import type { DealDraft } from '../logic/draft.ts';
 import { GOOD_NAMES, goodsText, listText, whoFrom } from '../logic/names.ts';
-import { dealsMade, isOfficer, meIn, waitingFor } from '../logic/round.ts';
+import { crateKey, dealsMade, fullCrateKey, isOfficer, meIn, promiseWarning, waitingFor, wordBroken } from '../logic/round.ts';
 import { termsProblem } from '../logic/sentences.ts';
 import { Icon } from '../parts/icons.tsx';
 import { SceneSlot } from '../parts/SceneSlot.tsx';
@@ -76,19 +77,39 @@ export function Game({ view, isRevealed }: { view: GameView; isRevealed: (id: Pl
   const openChat = (id: PlayerId) => { chat.setChannel(id); setTab('chat'); setRail('chat'); setDialog(null); };
 
   const run = async (work: () => Promise<unknown>) => { setBusy(true); try { await work(); } finally { setBusy(false); } };
+
+  // People forget to press Ready, so a full crate does it for them after a pause to check the declaration.
+  const fullKey = fullCrateKey(view, pack.crate, pack.error);
+  const latestKey = useLatest(fullKey);
+  // The crate you last pressed Ready or Not ready on. It is never readied for you again unless it changes.
+  const [settledKey, setSettledKey] = useState<string | null>(null);
+  const [autoReadyAt, setAutoReadyAt] = useState<number | null>(null);
+  const autoReadyIn = useSecondsLeft(autoReadyAt);
+  useEffect(() => {
+    if (fullKey === null || fullKey === settledKey) return;
+    setAutoReadyAt(Date.now() + AUTO_READY_MS);
+    const timer = setTimeout(() => void run(async () => {
+      setSettledKey(fullKey);
+      if (!(await pack.idle()) || latestKey.current !== fullKey) return;
+      await act({ type: 'setReady', ready: true, during: { round, phase } });
+    }), AUTO_READY_MS);
+    return () => { clearTimeout(timer); setAutoReadyAt(null); };
+  }, [fullKey, settledKey]); // eslint-disable-line react-hooks/exhaustive-deps
+
   const actions = (() => {
     const me = meIn(view);
     const waiting = waitingFor(view);
     const others = waiting.filter((id) => id !== you).map(who.name);
     const waitText = others.length === 0 ? '' : `Waiting for ${others.length > 3 ? `${others.length} players` : listText(others)}`;
     const setReady = (ready: boolean) => () => void run(async () => {
+      if (phase === 'pack') setSettledKey(crateKey(round, pack.crate));
       // If the last change was refused, let them see it before they finish.
       if (phase === 'pack' && !(await pack.idle())) return;
       await act({ type: 'setReady', ready, during: { round, phase } });
     });
 
     if (phase === 'deals' && draft && (wide || tab === 'deals')) {
-      const problem = isStale(view, draft) ? 'That offer has changed.' : termsProblem(draft.terms, { you, coins: me.coins ?? 0, promisedPct: view.salesPromisedPct });
+      const problem = isStale(view, draft) ? 'That offer has changed.' : termsProblem(draft.terms, { you, coins: me.coins, promisedPct: view.salesPromisedPct });
       return {
         note: problem ?? '',
         primary: {
@@ -105,11 +126,12 @@ export function Game({ view, isRevealed }: { view: GameView; isRevealed: (id: Pl
     if (phase === 'inspection') {
       if (!officer) return { note: opening ? 'A crate is being opened' : `${who.name(view.officerId)} is choosing what to open` };
       const finish = { label: 'Finish inspection', run: setReady(true) };
+      const warning = promiseWarning(view, selected, who.name);
       if (opening) return { note: '', primary: { label: 'Opening the crate', disabled: true, run: () => {} } };
       if (me.ready) return { note: 'Inspection finished' };
       if (canOpen && pickable.length > 0) {
         return {
-          note: selected ? '' : 'Pick a crate, or finish here.',
+          note: warning ?? (selected ? '' : 'Pick a crate, or finish here.'),
           primary: {
             label: selected ? `Open ${who.name(selected)}'s crate` : 'Open a crate', disabled: !selected,
             run: () => void run(async () => { if (selected && await act({ type: 'inspectCrate', crateOf: selected })) setSelected(null); }),
@@ -117,7 +139,7 @@ export function Game({ view, isRevealed }: { view: GameView; isRevealed: (id: Pl
           secondary: finish,
         };
       }
-      return { note: '', primary: finish };
+      return { note: warning ?? '', primary: finish };
     }
     if (phase === 'pack' && officer) return { note: waitText || 'All crates are packed' };
     if (me.ready) return { note: waitText || (phase === 'deals' ? 'Deals are closing. You can still answer offers.' : 'Everyone is ready'), secondary: { label: 'Not ready yet', run: setReady(false) } };
@@ -126,7 +148,8 @@ export function Game({ view, isRevealed }: { view: GameView; isRevealed: (id: Pl
       : phase === 'pack' ? (pack.crate.items.length ? 'Done packing' : 'Send nothing')
       : phase === 'deals' ? 'Done dealing'
       : round === view.totalRounds ? 'See the final count' : 'Ready for next round';
-    return { note: waitText, primary: { label, run: setReady(true), quiet: phase === 'pack' && pack.crate.items.length === 0 } };
+    const note = autoReadyIn === null ? waitText : `Crate full. Ready in ${Math.max(1, autoReadyIn)}, unless you change it.`;
+    return { note, primary: { label, run: setReady(true), quiet: phase === 'pack' && pack.crate.items.length === 0 } };
   })();
 
   const phasePanel =
@@ -141,7 +164,7 @@ export function Game({ view, isRevealed }: { view: GameView; isRevealed: (id: Pl
   return (
     <GameContext value={game}>
       <div className={`game ${wide ? 'wide' : 'narrow'} ${keyboard && !wide ? 'typing' : ''}`} data-phase={phase} data-tab={wide ? 'all' : tab}>
-        <TopBar coins={phase === 'pack' ? pack.coins : meIn(view).coins ?? 0} />
+        <TopBar coins={phase === 'pack' ? pack.coins : meIn(view).coins} />
         <aside className="side"><Players />{wide && <Prices />}</aside>
         <main className="centre">
           <SceneSlot className="game-scene" />
@@ -194,5 +217,6 @@ function Announcer({ view, isRevealed }: { view: GameView; isRevealed: (id: Play
   const found = view.phase === 'inspection'
     ? view.players.filter((p) => p.crate?.items && isRevealed(p.id)).map((p) => `${p.name}'s crate was opened. It held ${goodsText(p.crate!.items!)}, declared as ${GOOD_NAMES[p.crate!.declared]}.`)
     : [];
-  return <div className="visually-hidden" aria-live="polite"><p>{phaseText}</p>{dealsMade(view, who.name).map((t, i) => <p key={`deal${i}`}>{t}</p>)}{found.map((t) => <p key={t}>{t}</p>)}</div>;
+  const broken = view.phase === 'reveal' ? wordBroken(view) : null;
+  return <div className="visually-hidden" aria-live="polite"><p>{phaseText}</p>{dealsMade(view, who.name).map((t, i) => <p key={`deal${i}`}>{t}</p>)}{found.map((t) => <p key={t}>{t}</p>)}{broken && <p>{who.name(broken.playerId)} broke a promise and lost all their coins.</p>}</div>;
 }

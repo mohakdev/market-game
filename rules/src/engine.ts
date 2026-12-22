@@ -6,7 +6,8 @@ import type {
   PlayerId, PlayerState, TermOutcome,
 } from '@black-market/shared';
 import {
-  acceptedThisRound, canHonour, checkTerms, coinsNeeded, isTriggered, judgeHandshake, otherParty,
+  acceptedThisRound, canHonour, canKeepPromises, checkTerms, coinsNeeded, isInspectionPromise, isTriggered,
+  judgeHandshake, otherParty,
 } from './dealing.ts';
 import {
   countOf, crateCost, declaredItems, fineFor, inspectionsAllowed, isContraband, isHonest, nextPrices, saleValue,
@@ -34,7 +35,7 @@ export function createGame({ players, seed, balance = BALANCE }: NewGame): GameS
   const order = shuffled(players, makeRng(seed));
   const state: GameState = {
     balance,
-    players: order.map((p) => ({ id: p.id, name: p.name, coins: balance.startingCoins })),
+    players: order.map((p) => ({ id: p.id, name: p.name, coins: balance.startingCoins, publicCoins: balance.startingCoins })),
     round: 0,
     totalRounds: balance.rounds[players.length]!,
     phase: 'market',
@@ -177,6 +178,9 @@ function openDeal(state: GameState, me: PlayerId, ref: { dealId: string; version
 }
 
 function requireOwnSide(state: GameState, me: PlayerId, terms: Deal['terms']) {
+  if (!canKeepPromises(state, me, terms)) {
+    reject('invalid', 'You could not keep all your promises about which crates to open.');
+  }
   if (!canHonour(state, me, terms)) {
     reject('cannot_afford', 'You do not have the coins or sales share for your side of that deal.');
   }
@@ -343,6 +347,10 @@ function enter(state: GameState, phase: GameState['phase']) {
   state.ready = [];
 }
 
+const publishCoins = (state: GameState) => {
+  for (const p of state.players) p.publicCoins = p.coins;
+};
+
 function startRound(state: GameState) {
   state.round++;
   enter(state, 'market');
@@ -356,6 +364,7 @@ function startRound(state: GameState) {
   state.stockLeft = { ...state.stockStart };
   officer.coins += state.balance.officer.wage;
   state.bankIssued += state.balance.officer.wage;
+  publishCoins(state);
   record(state, 'all', { type: 'roundStarted', officerId: officer.id, wage: state.balance.officer.wage });
 }
 
@@ -376,7 +385,7 @@ export function isSecretClaim(state: GameState, deal: Deal, termIndex: number): 
   return !state.log.some((e) => e.type === 'crateOpened' && e.round === deal.round && e.merchantId === p.crateOf);
 }
 
-/** Order matters: escrow, then fines, then honest payouts, then sales, then sales shares. */
+/** Order matters: escrow, then fines, then honest payouts, then sales, then sales shares, then broken promises. */
 function settleRound(state: GameState) {
   const { balance } = state;
   const officer = playerIn(state, state.officerId);
@@ -443,15 +452,24 @@ function settleRound(state: GameState) {
     });
   }
 
-  // 6. Handshakes.
+  // 6. Handshakes. Breaking an inspection promise costs everything, this round's income included.
+  let wordBroken = false;
   for (const deal of deals) {
     deal.terms.forEach((term, i) => {
       if (term.kind !== 'handshake') return;
       const verdict = judgeHandshake(state, term);
+      if (verdict === false && isInspectionPromise(term)) wordBroken = true;
       settleTerm(state, deal, i, { result: verdict === null ? 'unjudged' : verdict ? 'kept' : 'broken' });
     });
   }
 
+  if (wordBroken) {
+    record(state, 'all', { type: 'wordBroken', playerId: officer.id, lost: officer.coins });
+    state.bankIssued -= officer.coins;
+    officer.coins = 0;
+  }
+
+  publishCoins(state);
   state.pricePct = nextPrices(balance, state.pricePct, allSold, state.players.length - 1);
   record(state, 'all', { type: 'pricesChanged', pricePct: state.pricePct });
 }

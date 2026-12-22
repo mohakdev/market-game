@@ -94,25 +94,10 @@ export class BotBrain {
         return;
       }
       case 'inspect': {
-        const target = chooseInspection(this.standIn ? hidePromisedCrates(view) : view, this.style, this.rng);
+        const target = chooseInspection(view, this.style, this.rng);
         if (!target || !attempt({ type: 'inspectCrate', crateOf: target })) this.inspectedRound = view.round;
         return;
       }
     }
   }
-}
-
-/** A stand-in must not break a promise the person made, so those crates are left out of the choice. */
-function hidePromisedCrates(view: GameView): GameView {
-  const promised = new Set(
-    view.deals
-      .filter((d) => d.round === view.round && d.status === 'accepted')
-      .flatMap((d) => d.terms)
-      .flatMap((t) =>
-        t.kind === 'handshake' && t.from === view.you && t.promise.type === 'wontInspect' ? [t.promise.crateOf] : []),
-  );
-  return {
-    ...view,
-    players: view.players.map((p) => (promised.has(p.id) && !p.crate?.opened ? { ...p, crate: null } : p)),
-  };
 }

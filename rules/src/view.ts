@@ -27,7 +27,7 @@ export function viewFor(state: GameState, viewer: PlayerId): GameView {
         id: p.id,
         name: p.name,
         ready: state.ready.includes(p.id),
-        coins: mine || over ? p.coins : null,
+        coins: mine ? p.coins : p.publicCoins,
         crate:
           crate && (sealed || mine)
             ? {

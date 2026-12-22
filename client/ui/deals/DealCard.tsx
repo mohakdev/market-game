@@ -1,14 +1,21 @@
 import type { ReactNode } from 'react';
 import type { DealTerm, DealView, PlayerId, TermOutcome } from '@black-market/shared';
-import { describeOutcome, describeTerm, isEnforced } from '../logic/sentences.ts';
+import { TERM_KINDS, describeOutcome, describeTerm, kindOf } from '../logic/sentences.ts';
+import type { TermKind } from '../logic/sentences.ts';
 import type { Who } from '../logic/names.ts';
 import { Icon } from '../parts/icons.tsx';
 
-/** The two kinds of term never share a box, a border style, an icon or a heading. */
-export function TermBox({ enforced, children }: { enforced: boolean; children: ReactNode }) {
+const HEADINGS: Record<TermKind, string> = {
+  enforced: 'Enforced by the port',
+  staked: 'Officer’s word: break it, lose all coins',
+  handshake: 'Handshake, NOT enforced',
+};
+
+/** The kinds of term never share a box, a border style, an icon or a heading. */
+export function TermBox({ kind, children }: { kind: TermKind; children: ReactNode }) {
   return (
-    <div className={`terms ${enforced ? 'enforced' : 'handshake'}`}>
-      <h4><Icon name={enforced ? 'seal' : 'hand'} size={18} />{enforced ? 'Enforced by the port' : 'Handshake, NOT enforced'}</h4>
+    <div className={`terms ${kind}`}>
+      <h4><Icon name={kind === 'enforced' ? 'seal' : 'hand'} size={18} />{HEADINGS[kind]}</h4>
       {children}
     </div>
   );
@@ -17,10 +24,10 @@ export function TermBox({ enforced, children }: { enforced: boolean; children: R
 export function Terms({ who, terms, outcomes, parties }: {
   who: Who; terms: DealTerm[]; outcomes: (TermOutcome | null)[]; parties: readonly PlayerId[];
 }) {
-  return [true, false].map((enforced) => {
-    const rows = terms.map((t, i) => [t, i] as const).filter(([t]) => isEnforced(t) === enforced);
+  return TERM_KINDS.map((kind) => {
+    const rows = terms.map((t, i) => [t, i] as const).filter(([t]) => kindOf(t) === kind);
     return rows.length > 0 && (
-      <TermBox key={String(enforced)} enforced={enforced}>
+      <TermBox key={kind} kind={kind}>
         <ul>
           {rows.map(([t, i]) => {
             const o = describeOutcome(who, t, outcomes[i] ?? null);

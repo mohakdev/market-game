@@ -13,6 +13,11 @@ export interface PlayerState {
   name: string;
   /** Spendable coins. Escrowed coins are not included. */
   coins: number;
+  /**
+   * What everyone else sees. Set when a round starts and when it is settled, never in between:
+   * a live balance would show what a crate cost, and so what is in it.
+   */
+  publicCoins: number;
 }
 
 /** Full truth. Server only: never send this to a client; send `viewFor` instead. */
@@ -55,6 +60,8 @@ export type GameEvent =
   | { type: 'crateOpened'; merchantId: PlayerId; items: Good[]; declared: LegalGood; honest: boolean }
   | { type: 'finePaid'; merchantId: PlayerId; officerId: PlayerId; due: number; paid: number; seized: Good[] }
   | { type: 'honestPayout'; merchantId: PlayerId; officerId: PlayerId; due: number; paid: number }
+  /** The officer broke a promise about opening a crate and lost everything they had. */
+  | { type: 'wordBroken'; playerId: PlayerId; lost: number }
   | { type: 'termSettled'; dealId: string; termIndex: number; outcome: TermOutcome }
   | { type: 'goodsSold'; merchantId: PlayerId; items: Good[]; revenue: number }
   /** The truth about every crate, for the end screen. */
@@ -76,8 +83,8 @@ export interface PlayerView {
   id: PlayerId;
   name: string;
   ready: boolean;
-  /** Null for other players until the game ends. */
-  coins: number | null;
+  /** Yours are live. Other players' stand still from Pack until Reveal. */
+  coins: number;
   /** Null for the officer, while packing, and for merchants who packed nothing. */
   crate: null | {
     count: number;

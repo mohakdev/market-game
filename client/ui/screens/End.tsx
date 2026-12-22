@@ -26,7 +26,7 @@ export function End({ view }: { view: GameView }) {
   const rounds = useMemo(() => buildTimeline(view), [view]);
   const awards = useMemo(() => computeAwards(view), [view]);
   const winners = view.winners ?? [];
-  const standings = view.players.toSorted((a, b) => (b.coins ?? 0) - (a.coins ?? 0));
+  const standings = view.players.toSorted((a, b) => b.coins - a.coins);
   const host = state.hostId === view.you;
   const hostName = state.seats.find((s) => s.playerId === state.hostId)?.name ?? 'the host';
   const title = winners.length === 1

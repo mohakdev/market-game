@@ -20,6 +20,10 @@ export function crateNote(view: GameView, id: PlayerId): string {
   return crate ? `Declares ${crate.count} ${GOOD_NAMES[crate.declared]}` : 'Sent nothing';
 }
 
+/** Other players' coins are only brought up to date at Reveal, so spending never gives a crate away. */
+const coinsLag = (view: GameView, id: PlayerId) =>
+  id !== view.you && (view.phase === 'pack' || view.phase === 'deals' || view.phase === 'inspection');
+
 export function Players() {
   const { view, openPlayer } = useGame();
   const { state } = useUi();
@@ -38,7 +42,10 @@ export function Players() {
                 <span className="player-name">{p.id === view.you ? 'You' : p.name}</span>
                 <span className="player-crate">{officer && <Icon name="badge" size={14} />}{crateNote(view, p.id)}</span>
               </span>
-              <span className="player-status">{[seat, status].filter(Boolean).join(', ')}</span>
+              <span className="player-side">
+                <span className="player-coins"><b>{p.coins}</b> coins</span>
+                <span className="player-status">{[seat, status].filter(Boolean).join(', ')}</span>
+              </span>
               <span className="player-short">{officer ? 'Officer' : seat ? (seat === 'Stand-in bot' ? 'Stand-in' : seat) : ''}</span>
             </button>
           </li>
@@ -64,7 +71,7 @@ export function PlayerDialog({ id, onClose, onChat, onDeal }: {
         <p><Mark index={index} size={40} /><span>{crateNote(view, id)}{player.crate && !you && view.phase !== 'pack' && `. The count of ${itemsText(player.crate.count)} is always true.`}</span></p>
         <dl>
           <dt>Past inspections</dt><dd>{recordText(publicRecord(view, id))}</dd>
-          <dt>Coins</dt><dd>{player.coins ?? 'Secret until the end'}</dd>
+          <dt>Coins</dt><dd>{player.coins}{coinsLag(view, id) && ' at the start of this round'}</dd>
           {seat && <><dt>Played by</dt><dd>{seat === 'Away' ? 'Away. A bot takes over soon.' : seat}</dd></>}
         </dl>
         {!you && <div className="stack">

@@ -33,7 +33,7 @@ export function usePack(view: GameView) {
   // After a refresh, a declaration that differs from the guess must have been deliberate.
   const deliberate = chosen ?? (crate.items.length > 0 && crate.declared !== honestGuess(crate.items) ? crate.declared : null);
   const serverCost = server ? crateCost(view.balance, server.items) : 0;
-  const coins = (me.coins ?? 0) + serverCost - crateCost(view.balance, crate.items);
+  const coins = me.coins + serverCost - crateCost(view.balance, crate.items);
   const pack = (items: Good[]) => sync.edit({ items, declared: deliberate ?? honestGuess(items) });
 
   return {

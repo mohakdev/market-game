@@ -1,8 +1,13 @@
 import type { DealTerm, DealView, PlayerId, TermOutcome } from '@black-market/shared';
+import { isInspectionPromise } from '@black-market/rules/dealing';
 import { coinsText, object, owner, subject, verb } from './names.ts';
 import type { Who } from './names.ts';
 
-export const isEnforced = (t: DealTerm) => t.kind !== 'handshake';
+/** Enforced by the port, free to break at the cost of every coin, or only words. */
+export type TermKind = 'enforced' | 'staked' | 'handshake';
+export const TERM_KINDS: TermKind[] = ['enforced', 'staked', 'handshake'];
+export const kindOf = (t: DealTerm): TermKind =>
+  t.kind !== 'handshake' ? 'enforced' : isInspectionPromise(t) ? 'staked' : 'handshake';
 export const isTip = (t: DealTerm) =>
   t.kind === 'handshake' && (t.promise.type === 'crateHonest' || t.promise.type === 'crateHasContraband');
 export const otherOf = (parties: readonly PlayerId[], id: PlayerId) => (parties[0] === id ? parties[1]! : parties[0]!);
@@ -56,7 +61,7 @@ export function describeStatus(w: Who, deal: Pick<DealView, 'status' | 'offeredB
     case 'accepted': return 'Agreed';
     case 'rejected': return `Rejected by ${object(w, other)}`;
     case 'withdrawn': return `Withdrawn by ${object(w, deal.offeredBy)}`;
-    case 'lapsed': return `Fell through: ${object(w, deal.offeredBy)} could no longer pay`;
+    case 'lapsed': return `Fell through: ${object(w, deal.offeredBy)} could no longer keep it`;
     case 'expired': return 'Ran out of time';
     case 'unavailable': return 'No longer available';
   }
@@ -81,8 +86,10 @@ export function commitmentText(terms: readonly DealTerm[], you: PlayerId): strin
     locked > 0 && `lock ${coinsText(locked)} until the round is settled`,
     percent > 0 && `give up ${percent}% of your sales`,
   ].filter((p): p is string => !!p);
-  if (parts.length === 0) return 'This costs you no coins.';
-  return `You will ${parts.length > 1 ? `${parts.slice(0, -1).join(', ')} and ${parts.at(-1)}` : parts[0]}.`;
+  const cost = parts.length === 0 ? 'This costs you no coins.'
+    : `You will ${parts.length > 1 ? `${parts.slice(0, -1).join(', ')} and ${parts.at(-1)}` : parts[0]}.`;
+  const staked = terms.some((t) => t.from === you && isInspectionPromise(t));
+  return staked ? `${cost} Break your word about a crate and you lose all your coins.` : cost;
 }
 
 /** Why you cannot send or accept these terms, or null if you can. */

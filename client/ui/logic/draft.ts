@@ -1,4 +1,5 @@
 import type { DealTerm, DealView, GameView, PlayerId } from '@black-market/shared';
+import type { TermKind } from './sentences.ts';
 
 /** An offer being written. Kept above the deals panel so changing tabs never loses it. */
 export interface DealDraft {
@@ -10,13 +11,13 @@ export interface DealDraft {
 
 export type TermChoice = 'coinsNow' | 'coinsIf' | 'salesShare' | 'inspectPromise' | 'tip' | 'freeText';
 
-export const TERM_CHOICES: { choice: TermChoice; label: string; enforced: boolean }[] = [
-  { choice: 'coinsNow', label: 'Coins now', enforced: true },
-  { choice: 'coinsIf', label: 'Coins if a crate is opened or not', enforced: true },
-  { choice: 'salesShare', label: 'Share of sales', enforced: true },
-  { choice: 'inspectPromise', label: 'Promise to open or not', enforced: false },
-  { choice: 'tip', label: 'Tip about a crate', enforced: false },
-  { choice: 'freeText', label: 'Written promise', enforced: false },
+export const TERM_CHOICES: { choice: TermChoice; label: string; kind: TermKind }[] = [
+  { choice: 'coinsNow', label: 'Coins now', kind: 'enforced' },
+  { choice: 'coinsIf', label: 'Coins if a crate is opened or not', kind: 'enforced' },
+  { choice: 'salesShare', label: 'Share of sales', kind: 'enforced' },
+  { choice: 'inspectPromise', label: 'Promise to open or not', kind: 'staked' },
+  { choice: 'tip', label: 'Tip about a crate', kind: 'handshake' },
+  { choice: 'freeText', label: 'Written promise', kind: 'handshake' },
 ];
 
 export const crateOwners = (view: GameView): PlayerId[] => view.players.filter((p) => p.crate).map((p) => p.id);

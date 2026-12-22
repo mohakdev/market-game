@@ -13,6 +13,8 @@
 .terms { padding: 8px 10px; border-radius: 3px; display: grid; gap: 4px; min-width: 0; }
 .terms h4 { display: flex; align-items: center; gap: 6px; font-size: 1.0625rem; }
 .terms.enforced { border: 2px solid var(--ink); background: rgb(255 255 255 / .6); }
+.terms.staked { border: 2px solid #7a1420; }
+.terms.staked h4 { color: #7a1420; }
 .terms.handshake { border: 2px dashed var(--ink); }
 .terms.handshake h4 { color: #7a1420; }
 .terms li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 10px; }
@@ -37,6 +39,7 @@
 .add-terms { display: grid; gap: 8px; }
 .choices { display: flex; flex-wrap: wrap; gap: 6px; }
 .choices button { background: var(--ink); color: #fff; padding-inline: 12px; font-size: .9375rem; }
+.terms.staked .choices button { background: none; color: var(--ink); border: 2px solid #7a1420; }
 .terms.handshake .choices button { background: none; color: var(--ink); border: 2px dashed var(--ink); }
 .terms li.term-edit { flex-wrap: nowrap; align-items: center; }
 .sentence { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; flex: 1; min-width: 0; }

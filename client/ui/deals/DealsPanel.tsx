@@ -29,7 +29,7 @@ export function DealsPanel({ draft, setDraft }: { draft: DealDraft | null; setDr
   const offers = incoming.length > 0 && (<section aria-label="Offers to you">
         <h2>{incoming.length === 1 ? 'An offer for you' : `${incoming.length} offers for you`}</h2>
         {incoming.map((d) => {
-          const problem = termsProblem(d.terms, { you: view.you, coins: meIn(view).coins ?? 0, promisedPct: view.salesPromisedPct });
+          const problem = termsProblem(d.terms, { you: view.you, coins: meIn(view).coins, promisedPct: view.salesPromisedPct });
           const ref = { dealId: d.id, version: d.version };
           return card(d, <>
             <p className={problem ? 'form-problem' : 'commitment'}>{problem ?? commitmentText(d.terms, view.you)}</p>

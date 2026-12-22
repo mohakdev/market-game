@@ -5,7 +5,8 @@ import type { DealTerm, PlayerId } from '@black-market/shared';
 import { useGame } from '../context.ts';
 import { TERM_CHOICES, bribeStarter, canAdd, crateOwners, isStale, newTerm } from '../logic/draft.ts';
 import type { DealDraft } from '../logic/draft.ts';
-import { commitmentText, isEnforced, otherOf } from '../logic/sentences.ts';
+import { TERM_KINDS, commitmentText, kindOf, otherOf } from '../logic/sentences.ts';
+import type { TermKind } from '../logic/sentences.ts';
 import { object, owner, subject, verb } from '../logic/names.ts';
 import { Icon } from '../parts/icons.tsx';
 import { PlayerTag, PrivateSheet } from '../parts/parts.tsx';
@@ -26,19 +27,22 @@ export function Builder({ draft, setDraft }: { draft: DealDraft; setDraft: (d: D
       <button className="icon-button" aria-label="Remove this term" onClick={() => setTerms(terms.filter((_, j) => j !== i))}><Icon name="close" size={18} /></button>
     </li>
   );
-  const group = (enforced: boolean) => {
-    const rows = terms.map((t, i) => [t, i] as const).filter(([t]) => isEnforced(t) === enforced);
-    return rows.length > 0 && <TermBox enforced={enforced}><ul>{rows.map(([t, i]) => row(t, i))}</ul></TermBox>;
+  const group = (kind: TermKind) => {
+    const rows = terms.map((t, i) => [t, i] as const).filter(([t]) => kindOf(t) === kind);
+    return rows.length > 0 && <TermBox key={kind} kind={kind}><ul>{rows.map(([t, i]) => row(t, i))}</ul></TermBox>;
   };
-  const choices = (enforced: boolean) => (
-    <TermBox enforced={enforced}>
-      <div className="choices">
-        {TERM_CHOICES.filter((c) => c.enforced === enforced && canAdd(view, to, c.choice)).map((c) => (
-          <button key={c.choice} onClick={() => { setTerms([...terms, newTerm(view, to, c.choice)]); setAdding(false); }}>{c.label}</button>
-        ))}
-      </div>
-    </TermBox>
-  );
+  const choices = (kind: TermKind) => {
+    const possible = TERM_CHOICES.filter((c) => c.kind === kind && canAdd(view, to, c.choice));
+    return possible.length > 0 && (
+      <TermBox key={kind} kind={kind}>
+        <div className="choices">
+          {possible.map((c) => (
+            <button key={c.choice} onClick={() => { setTerms([...terms, newTerm(view, to, c.choice)]); setAdding(false); }}>{c.label}</button>
+          ))}
+        </div>
+      </TermBox>
+    );
+  };
 
   return (
     <PrivateSheet className="builder" who={`Only you and ${who.name(to)} will see these terms`}>
@@ -46,15 +50,14 @@ export function Builder({ draft, setDraft }: { draft: DealDraft; setDraft: (d: D
         <h3>{draft.counters ? 'Counter-offer to' : 'Offer to'} <PlayerTag id={to} /></h3>
       </header>
       {isStale(view, draft) && <p className="form-problem" role="alert">The offer you are answering has changed or gone. Cancel, then check the latest offer.</p>}
-      {group(true)}
-      {group(false)}
+      {TERM_KINDS.map(group)}
       {starter && (
         <button className="starter" onClick={() => { setTerms(starter); setAdding(false); }}>
           {view.officerId === view.you ? `Ask ${who.name(to)} to pay if you leave their crate shut` : 'Pay the officer if your crate stays shut'}
         </button>
       )}
       {adding && !full
-        ? <div className="add-terms">{choices(true)}{choices(false)}</div>
+        ? <div className="add-terms">{TERM_KINDS.map(choices)}</div>
         : <button className="quiet add-term" disabled={full} onClick={() => setAdding(true)}>{full ? `${LIMITS.termsPerDeal} terms is the limit` : 'Add another term'}</button>}
       {terms.length > 0 && <p className="commitment"><Icon name="lock" size={18} />{commitmentText(terms, view.you)}</p>}
     </PrivateSheet>

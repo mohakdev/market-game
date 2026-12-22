@@ -18,7 +18,9 @@ function leaks(to: PlayerId, message: ServerMessage, state: GameState | null, se
   const { view } = message;
   for (const p of view.players) {
     if (p.id === to) continue;
-    if (p.coins !== null) found.push(`coins of ${p.id}`);
+    const real = state.players.find((x) => x.id === p.id)!;
+    const settled = ['market', 'reveal'].includes(view.phase);
+    if (p.coins !== (settled ? real.coins : real.publicCoins)) found.push(`coins of ${p.id}`);
     if (p.crate && ['market', 'pack'].includes(view.phase)) found.push(`packing of ${p.id}`);
     if (p.crate?.items && !state.opened.includes(p.id)) found.push(`crate of ${p.id}`);
   }
