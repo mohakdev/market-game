@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Port scene sandbox</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; min-height: 100vh; background: #0b141b; color: #dfe8e6; font: 14px/1.4 system-ui, sans-serif; display: grid; gap: 12px; padding: 12px; align-content: start; }
+  #frame { width: 100%; height: 480px; border-radius: 10px; overflow: hidden; margin: 0 auto; background: #0a1b28; }
+  #panel { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; }
+  fieldset { border: 1px solid #28404c; border-radius: 8px; padding: 4px 8px 8px; margin: 0; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+  legend { color: #8fb0b5; font-size: 12px; padding: 0 4px; }
+  button, select { font: inherit; color: inherit; background: #17303c; border: 1px solid #2f5260; border-radius: 6px; padding: 6px 10px; cursor: pointer; }
+  button:hover { background: #21485a; }
+  button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px solid #ffc66e; outline-offset: 2px; }
+  #status { color: #ffd88f; min-height: 1.4em; }
+  #events { margin: 0; color: #8fb0b5; font: 12px/1.5 ui-monospace, monospace; height: 9em; overflow: auto; white-space: pre-wrap; }
+</style>
+</head>
+<body>
+<div id="frame"></div>
+<div id="status" role="status"></div>
+<div id="panel">
+  <fieldset><legend>Bot game</legend>
+    <button id="play">Play</button><button id="step">Next step</button><button id="phase">Next phase</button><button id="new">New game</button><button id="idle">Lobby</button><button id="rejoin">Rejoin now</button>
+    <label>Players <select id="players"><option>3</option><option selected>4</option><option>5</option><option>6</option></select></label>
+  </fieldset>
+  <fieldset id="clips"><legend>Animations</legend></fieldset>
+  <fieldset id="sizes"><legend>Size</legend></fieldset>
+  <fieldset><legend>Options</legend>
+    <label><input type="checkbox" id="calm"> Reduced motion</label>
+    <label><input type="checkbox" id="mute"> Mute</label>
+  </fieldset>
+</div>
+<pre id="events"></pre>
+<script type="module" src="./main.ts"></script>
+</body>
+</html>
