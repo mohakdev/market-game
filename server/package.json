@@ -1,0 +1,13 @@
+{
+  "name": "@black-market/server",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@black-market/rules": "0.1.0",
+    "@black-market/shared": "0.1.0",
+    "@colyseus/core": "^0.18.30",
+    "@colyseus/ws-transport": "^0.18.5",
+    "express": "^5.3.0"
+  }
+}
