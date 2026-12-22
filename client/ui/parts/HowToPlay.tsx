@@ -1,0 +1,26 @@
+import { BALANCE, PHASE_SECONDS } from '@black-market/shared';
+import { Icon } from './icons.tsx';
+
+export function HowToPlay() {
+  const { officer, crateSize, startingCoins } = BALANCE;
+  return (
+    <div className="how-to">
+      <p>Everyone starts with {startingCoins} coins. Whoever has the most at the end wins. Each round one player is the customs officer and everyone else ships a crate.</p>
+      <ol>
+        <li><b>Market.</b> Check prices and see who the officer is.</li>
+        <li><b>Pack.</b> Buy up to {crateSize} goods in secret and declare one legal good. The item count is always true. What you declare can be a lie.</li>
+        <li><b>Deals.</b> You have {PHASE_SECONDS.deals} seconds to talk, bribe and bluff.</li>
+        <li><b>Inspection.</b> The officer may open up to half the crates.</li>
+        <li><b>Reveal.</b> Whatever got through is sold, and prices move.</li>
+      </ol>
+      <h3>If your crate is opened</h3>
+      <p>Goods you did not declare are seized, and you pay the officer {officer.finePct}% of their base value. If everything matched, the officer pays you {officer.honestPayoutPerItem} coins per item.</p>
+      <h3>Two kinds of promise</h3>
+      <p className="how-kind"><Icon name="seal" /><span><b>Enforced</b> terms happen automatically. Coins you promise are locked as soon as the deal is agreed.</span></p>
+      <p className="how-kind"><Icon name="hand" /><span><b>Handshakes</b> are only words. Nothing stops anyone breaking them.</span></p>
+      <h3>Paper colours</h3>
+      <p>Pale blue-grey paper is public. Pink paper with a cut corner is private, and says who can read it.</p>
+      <p>When the game ends, every crate, deal and promise is revealed. Private chats never are.</p>
+    </div>
+  );
+}

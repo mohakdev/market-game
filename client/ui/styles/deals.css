@@ -1,0 +1,77 @@
+.deals-panel { display: grid; gap: 14px; min-width: 0; }
+.deals-panel > section:not(.sheet), .deals-panel > details { display: grid; gap: 8px; }
+.deals-panel summary { min-height: 44px; display: list-item; padding-block: 10px; cursor: pointer; font-weight: 600; }
+.deals-panel details .deal { margin-bottom: 8px; }
+.deal { background: var(--pink); color: var(--ink); padding: 12px; display: grid; gap: 8px; border-radius: 3px; clip-path: polygon(0 0, calc(100% - 20px) 0, 100% 20px, 100% 100%, 0 100%); min-width: 0; }
+.end .deal { background: var(--fog); clip-path: none; }
+.deal > header { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 12px; padding-right: 18px; align-items: baseline; }
+.deal h3 { font: 700 1rem var(--body); }
+.deal-status { font-weight: 700; font-size: .9375rem; }
+.deal:is(.rejected, .withdrawn, .lapsed, .expired, .unavailable) .terms { opacity: .8; }
+
+/* Enforced: solid and filled. Handshake: dashed and hollow. */
+.terms { padding: 8px 10px; border-radius: 3px; display: grid; gap: 4px; min-width: 0; }
+.terms h4 { display: flex; align-items: center; gap: 6px; font-size: 1.0625rem; }
+.terms.enforced { border: 2px solid var(--ink); background: rgb(255 255 255 / .6); }
+.terms.handshake { border: 2px dashed var(--ink); }
+.terms.handshake h4 { color: #7a1420; }
+.terms li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 10px; }
+.terms li + li { border-top: 1px solid rgb(19 33 58 / .25); padding-top: 4px; }
+.outcome { display: inline-flex; align-items: center; gap: 3px; font-size: .9375rem; }
+.outcome.good { color: var(--pass); }
+.outcome.bad { color: var(--stamp); }
+.commitment { display: flex; gap: 6px; font-weight: 600; }
+.deal-buttons { display: flex; gap: 8px; }
+.deal-buttons button { flex: 1; padding-inline: 8px; max-width: 200px; }
+
+.deal-partners { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
+.deal-partners button { display: flex; align-items: center; gap: 8px; background: var(--slate); min-height: 52px; text-align: left; padding: 6px 10px; }
+.deal-partners button:hover { background: #294568; }
+.deal-partners span { flex: 1; min-width: 0; line-height: 1.15; }
+.deal-partners small { display: block; color: var(--lantern); font-weight: 700; }
+
+.builder-head { scroll-margin-top: 48px; }
+.builder-head h3 { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.starter { background: var(--ink); color: #fff; }
+.add-terms { display: grid; gap: 8px; }
+.choices { display: flex; flex-wrap: wrap; gap: 6px; }
+.choices button { background: var(--ink); color: #fff; padding-inline: 12px; font-size: .9375rem; }
+.terms.handshake .choices button { background: none; color: var(--ink); border: 2px dashed var(--ink); }
+.terms li.term-edit { flex-wrap: nowrap; align-items: center; }
+.sentence { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; flex: 1; min-width: 0; }
+.sentence select { field-sizing: content; max-width: 100%; padding: 4px 6px; font-weight: 700; }
+.promise-text { flex: 1 1 100%; }
+.amount { display: inline-flex; }
+.amount button { background: var(--ink); color: #fff; width: 44px; padding: 0; font-size: 1.25rem; }
+.amount button:first-child { border-radius: 3px 0 0 3px; }
+.amount button:last-child { border-radius: 0 3px 3px 0; }
+.amount button:disabled { background: #5b6880; }
+.amount input { width: 56px; text-align: center; font-weight: 700; border-radius: 0; border-color: var(--ink); padding-inline: 2px; }
+
+/* Chat paper follows who can read it. */
+.chat { flex: 1; min-height: 0; min-width: 0; height: 100%; display: flex; flex-direction: column; }
+.chat-channels { display: grid; grid-template-columns: repeat(auto-fit, minmax(104px, 1fr)); gap: 2px; padding: 6px 6px 0; background: var(--slate); flex: none; }
+.typing .chat-channels { display: flex; overflow-x: auto; scrollbar-width: none; }
+.chat-channels button > span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.chat-channels button { flex: none; min-width: 0; display: flex; align-items: center; gap: 6px; border-radius: 3px 3px 0 0; padding: 6px 8px; color: var(--moon); outline-offset: -3px; }
+.chat-channels [aria-selected='true'] { background: var(--fog); color: var(--ink); }
+.private .chat-channels [aria-selected='true'] { background: var(--pink); }
+.chat-paper { flex: 1; min-height: 0; display: flex; flex-direction: column; background: var(--fog); color: var(--ink); }
+.private .chat-paper { background: var(--pink); }
+.chat-who { display: flex; align-items: center; gap: 6px; padding: 4px 12px; min-height: 44px; font-weight: 700; font-size: .9375rem; border-bottom: 2px solid var(--fog-deep); }
+.chat-who span { flex: 1; }
+.private .chat-who { border-bottom: 2px dashed var(--ink); }
+.chat-list { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 10px 12px; display: flex; flex-direction: column; gap: 5px; outline-offset: -3px; }
+.chat-list > :first-child { margin-top: auto; }
+.chat-empty { color: var(--ink-soft); }
+.message { max-width: 88%; align-self: flex-start; }
+.message.mine { align-self: flex-end; }
+.message-from { display: flex; align-items: center; gap: 5px; font-size: .8125rem; font-weight: 700; margin: 4px 0 2px; }
+.message.mine .message-from { justify-content: flex-end; }
+.message-text { display: block; background: #fff; padding: 6px 10px; border-radius: 3px; white-space: pre-wrap; }
+.message.mine .message-text { background: var(--ink); color: #fff; }
+.composer { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 6px; padding: 8px 10px 4px; }
+.composer button { background: var(--ink); color: #fff; padding-inline: 12px; }
+.composer button:disabled { background: #5b6880; }
+.composer-note { grid-column: 1 / -1; min-height: 1.25rem; font-size: .8125rem; }
+.composer-note.warn { color: var(--stamp); font-weight: 700; }
